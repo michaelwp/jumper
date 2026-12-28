@@ -44,6 +44,7 @@ func (a *Agent) request(ctx context.Context) (*anthropic.BetaMessage, error) {
 		params.Messages = append(params.Messages, param.Override[anthropic.BetaMessageParam](raw))
 	}
 
+	a.working("Thinking")
 	stream := a.Client.Beta.Messages.NewStreaming(ctx, params)
 	defer stream.Close()
 	var msg anthropic.BetaMessage
@@ -64,12 +65,18 @@ func (a *Agent) request(ctx context.Context) (*anthropic.BetaMessage, error) {
 		switch event.Type {
 		case "content_block_start":
 			switch event.ContentBlock.Type {
+			case "text":
+				a.working("")
+			case "thinking":
+				a.working("Thinking")
+			case "tool_use":
+				a.working("Preparing the next step")
 			case "fallback":
 				endLine()
 				a.notice("a fallback model (%s) is answering", msg.Model)
 			case "compaction":
 				endLine()
-				a.notice("summarizing earlier context")
+				a.working("Summarizing earlier context")
 			}
 		case "content_block_delta":
 			if event.Delta.Type == "text_delta" && event.Delta.Text != "" {

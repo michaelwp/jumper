@@ -55,6 +55,7 @@ func (a *Agent) runTools(ctx context.Context, uses []anthropic.BetaToolUseBlock)
 			outcomes[i] = outcome{"The user did not allow this call. Do not try to get the same effect another way; ask what they want instead.", true}
 			continue
 		}
+		a.working("Running")
 		run := func() {
 			text, err := call.Run(ctx)
 			if err != nil {
@@ -91,6 +92,7 @@ func (a *Agent) allowed(ctx context.Context, call *tools.Call) bool {
 	if !call.Ask || (call.AlwaysKey != "" && a.always[call.AlwaysKey]) {
 		return true
 	}
+	a.working("")
 	d := a.Approve(ctx, call)
 	if d == AllowAlways && call.AlwaysKey != "" {
 		if a.always == nil {

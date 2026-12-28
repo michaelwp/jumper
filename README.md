@@ -46,6 +46,8 @@ In a session:
 
 Answers go to standard output; tool activity and questions go to standard error, so `jumper -p "..." > answer.txt` saves only what Claude says.
 
+While Claude thinks or a tool runs, a small animation shows what is happening and for how long. It only appears in a terminal, and not when `NO_COLOR` is set.
+
 If the directory has an `AGENTS.md` (or else a `CLAUDE.md`), it is added to the system prompt when a session starts.
 
 Sessions are saved in `~/.jumper/sessions`, readable only by you. They hold the full conversation, including the content of files that Claude read. Delete a file there to delete that session.
@@ -69,7 +71,7 @@ When input does not come from a terminal, as in a pipe or a CI job, there is nob
 | Path | What it does |
 | --- | --- |
 | `main.go` | Entry point |
-| `internal/cli` | Flags, startup, the interactive prompt, welcome screen, approval questions, system prompt |
+| `internal/cli` | Flags, startup, the interactive prompt, welcome screen, progress animation, approval questions, system prompt |
 | `internal/agent` | The loop between Claude and the tools |
 | `internal/tools` | One file per tool, plus the path checks and output limits they share |
 | `internal/session` | Saved conversations |

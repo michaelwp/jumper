@@ -80,7 +80,18 @@ func newApp(opts options, terminal bool) (*app, error) {
 		return nil, err
 	}
 
-	ui := &ui{out: os.Stderr}
+	// The animation needs a terminal. Standard output only goes through it when
+	// it is a terminal too, not when it is sent to a file.
+	var stdout, stderr io.Writer = os.Stdout, os.Stderr
+	var working func(string)
+	if term.Color(os.Stderr) {
+		p := newProgress(os.Stderr, func() int { c, _ := term.Size(os.Stderr); return c })
+		working, stderr = p.show, p.writer(os.Stderr)
+		if term.IsTerminal(os.Stdout) {
+			stdout = p.writer(os.Stdout)
+		}
+	}
+	ui := &ui{out: stderr}
 	if terminal {
 		ui.lines = readLines(os.Stdin)
 	}
@@ -91,7 +102,7 @@ func newApp(opts options, terminal bool) (*app, error) {
 	a := &app{ui: ui, root: env.Root, home: home, asks: !opts.yes, agent: &agent.Agent{
 		Client: anthropic.NewClient(), Tools: env.All(), Effort: opts.effort,
 		MaxTokens: opts.maxTokens, MaxSteps: opts.maxSteps,
-		Out: os.Stdout, Status: os.Stderr, Approve: approve, Save: store.Save,
+		Out: stdout, Status: stderr, Working: working, Approve: approve, Save: store.Save,
 	}}
 	if a.tools, err = agent.ToolsJSON(a.agent.Tools); err != nil {
 		return nil, err

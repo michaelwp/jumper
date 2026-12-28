@@ -38,13 +38,17 @@ type Agent struct {
 	Status    io.Writer // tool activity and notices
 	Approve   Approver
 	Save      func(*session.Session) error
-	Usage     Usage
+	// Working, if set, is told what the agent is busy with, and gets an empty
+	// string when it is not busy or is about to write an answer or a question.
+	Working func(label string)
+	Usage   Usage
 
 	always map[string]bool
 }
 
 // Turn sends one user message and runs tools until the model is done.
 func (a *Agent) Turn(ctx context.Context, prompt string) error {
+	defer a.working("")
 	start := len(a.Session.Messages)
 	if err := a.append(anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock(prompt))); err != nil {
 		return err
@@ -120,6 +124,12 @@ func (a *Agent) Turn(ctx context.Context, prompt string) error {
 		return nil
 	}
 	return fmt.Errorf("stopped after %d steps; say \"continue\" to go on or raise -max-steps", a.MaxSteps)
+}
+
+func (a *Agent) working(label string) {
+	if a.Working != nil {
+		a.Working(label)
+	}
 }
 
 var noticeMu sync.Mutex
