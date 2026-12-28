@@ -84,7 +84,7 @@ func (e *Env) editFile() Tool {
 					if err := os.WriteFile(path, []byte(updated), mode); err != nil {
 						return "", err
 					}
-					e.remember(path, []byte(updated))
+					e.rememberEdit(path, []byte(updated))
 					return "Edited " + e.display(path), nil
 				},
 			}, nil

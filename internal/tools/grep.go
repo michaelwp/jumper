@@ -66,6 +66,11 @@ func (e *Env) grep() Tool {
 					} else {
 						dir, files = filepath.Dir(path), []string{filepath.Base(path)}
 					}
+					root, err := os.OpenRoot(dir)
+					if err != nil {
+						return "", err
+					}
+					defer root.Close()
 					var out capped
 					matches := 0
 					for _, f := range files {
@@ -75,7 +80,7 @@ func (e *Env) grep() Tool {
 						if only != nil && !only.MatchString(filepath.ToSlash(f)) {
 							continue
 						}
-						err := grepFile(filepath.Join(dir, f), re, func(line int, text string) error {
+						err := grepFile(root, f, re, func(line int, text string) error {
 							if matches == maxMatches {
 								return errLimit
 							}
@@ -99,13 +104,14 @@ func (e *Env) grep() Tool {
 }
 
 // grepFile skips anything that is not a readable text file. It does not follow
-// symlinks, which could lead outside the directory that was approved.
-func grepFile(path string, re *regexp.Regexp, found func(int, string) error) error {
-	info, err := os.Lstat(path)
+// a symlink to a file, and root refuses folders that lead outside the directory
+// that was approved.
+func grepFile(root *os.Root, path string, re *regexp.Regexp, found func(int, string) error) error {
+	info, err := root.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxFileBytes {
 		return nil
 	}
-	content, err := os.ReadFile(path)
+	content, err := root.ReadFile(path)
 	if err != nil || bytes.IndexByte(content[:min(len(content), 8000)], 0) >= 0 {
 		return nil
 	}

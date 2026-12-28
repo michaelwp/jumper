@@ -61,8 +61,8 @@ func (e *Env) read(path string, offset, limit int) (string, error) {
 	if bytes.IndexByte(content, 0) >= 0 {
 		return "", errors.New("this looks like a binary file")
 	}
-	e.remember(path, content)
 	if len(content) == 0 {
+		e.rememberWhole(path, content)
 		return "[empty file]", nil
 	}
 	if limit == 0 {
@@ -74,16 +74,23 @@ func (e *Env) read(path string, offset, limit int) (string, error) {
 	}
 	var b strings.Builder
 	i := offset - 1
+	start := i // of the lines that are not recorded yet
 	for ; i < len(lines) && i-offset+1 < limit; i++ {
 		line := lines[i]
-		if len(line) > maxReadBytes/2 {
+		cut := len(line) > maxReadBytes/2
+		if cut {
 			line = line[:maxReadBytes/2] + " [... line truncated ...]"
 		}
 		if b.Len()+len(line) > maxReadBytes {
 			break
 		}
 		fmt.Fprintf(&b, "%d\t%s\n", i+1, line)
+		if cut { // the model did not see all of this line
+			e.rememberLines(path, content, start, i, len(lines))
+			start = i + 1
+		}
 	}
+	e.rememberLines(path, content, start, i, len(lines))
 	if i < len(lines) {
 		fmt.Fprintf(&b, "[lines %d-%d of %d; continue with offset %d]", offset, i, len(lines), i+1)
 	}

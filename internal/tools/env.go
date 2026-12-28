@@ -17,7 +17,14 @@ type Env struct {
 	protected os.FileInfo // see Protect
 
 	mu   sync.Mutex
-	seen map[string][32]byte // content hash of each file when last read or written
+	seen map[string]*seenFile
+}
+
+// seenFile is what the model knows of a file.
+type seenFile struct {
+	hash   [32]byte // of the content when last read or written
+	lines  []bool   // the lines that were read, nil if that is not known
+	unread int      // how many were not; 0 means the model knows the whole file
 }
 
 func NewEnv(root string) (*Env, error) {
@@ -28,7 +35,7 @@ func NewEnv(root string) (*Env, error) {
 	if abs, err = filepath.EvalSymlinks(abs); err != nil {
 		return nil, err
 	}
-	return &Env{Root: abs, seen: map[string][32]byte{}}, nil
+	return &Env{Root: abs, seen: map[string]*seenFile{}}, nil
 }
 
 // resolve makes path absolute and follows symlinks, including for files that do
@@ -73,22 +80,73 @@ func (e *Env) display(abs string) string {
 	return abs
 }
 
-func (e *Env) remember(path string, content []byte) {
+// rememberWhole records content that the model knows completely.
+func (e *Env) rememberWhole(path string, content []byte) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	e.seen[path] = sha256.Sum256(content)
+	e.seen[path] = &seenFile{hash: sha256.Sum256(content)}
+}
+
+// rememberLines records that the model read the lines from start up to end,
+// counted from 0, of a file with total lines. Parts add up in any order, because
+// reads run together.
+func (e *Env) rememberLines(path string, content []byte, start, end, total int) {
+	hash := sha256.Sum256(content)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	s := e.seen[path]
+	if s == nil || s.hash != hash || s.lines == nil && s.unread > 0 {
+		s = &seenFile{hash: hash, lines: make([]bool, total), unread: total}
+		e.seen[path] = s
+	}
+	for i := start; i < end && s.unread > 0; i++ {
+		if !s.lines[i] {
+			s.lines[i] = true
+			s.unread--
+		}
+	}
+	if s.unread == 0 {
+		s.lines = nil
+	}
+}
+
+// rememberEdit records an edit. It does not show the model the rest of the
+// file, and moves lines, so a file that was read in part has to be read again
+// before it can be replaced.
+func (e *Env) rememberEdit(path string, content []byte) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	s := &seenFile{hash: sha256.Sum256(content)}
+	if old := e.seen[path]; old == nil || old.unread > 0 {
+		s.unread = 1
+	}
+	e.seen[path] = s
 }
 
 // checkFresh rejects changes to a file the model has not seen in its current state.
 func (e *Env) checkFresh(path string, content []byte) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	hash, ok := e.seen[path]
-	if !ok {
+	s := e.seen[path]
+	if s == nil {
 		return errors.New("read this file with read_file before changing it")
 	}
-	if hash != sha256.Sum256(content) {
+	if s.hash != sha256.Sum256(content) {
 		return errors.New("this file changed since you last read it; read it again first")
+	}
+	return nil
+}
+
+// checkWhole is checkFresh for replacing a file, which would also lose the
+// lines the model has not read.
+func (e *Env) checkWhole(path string, content []byte) error {
+	if err := e.checkFresh(path, content); err != nil {
+		return err
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.seen[path].unread > 0 {
+		return errors.New("you have read only part of this file; read all of it before replacing it, or use edit_file")
 	}
 	return nil
 }

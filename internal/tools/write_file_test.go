@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -24,6 +25,70 @@ func TestWriteFile(t *testing.T) {
 	wantErr(t, err, "read this file")
 	_, err = call("write_file", m{"path": "new", "content": "y"})
 	wantErr(t, err, "not a regular file")
+}
+
+func TestReplacingNeedsTheWholeFile(t *testing.T) {
+	e, call := setup(t)
+	const refused = "only part"
+	read := func(in m) {
+		t.Helper()
+		in["path"] = "a"
+		if _, err := call("read_file", in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(want string) {
+		t.Helper()
+		_, err := call("write_file", m{"path": "a", "content": "new\n"})
+		if want != "" {
+			wantErr(t, err, want)
+		} else if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	p := put(t, e, "a", "1\n2\n3\n4\n")
+	read(m{"offset": 3})
+	write(refused)
+	read(m{"limit": 1})
+	write(refused) // line 2 is missing
+	if b, _ := os.ReadFile(p); string(b) != "1\n2\n3\n4\n" {
+		t.Fatalf("got %q", b)
+	}
+	read(m{"offset": 2, "limit": 1})
+	read(m{"limit": 1}) // reading a part again forgets nothing
+	write("")
+
+	// An edit works after reading a part, but does not count as reading the rest.
+	put(t, e, "a", "1\n2\n3\n")
+	read(m{"limit": 1})
+	if _, err := call("edit_file", m{"path": "a", "old_text": "1", "new_text": "one"}); err != nil {
+		t.Fatal(err)
+	}
+	write(refused)
+	read(m{})
+	if _, err := call("edit_file", m{"path": "a", "old_text": "one", "new_text": "1"}); err != nil {
+		t.Fatal(err)
+	}
+	write("")
+
+	put(t, e, "a", "1\n"+strings.Repeat("x", maxReadBytes)+"\n3\n")
+	read(m{})
+	write(refused) // the long line was cut
+}
+
+func TestApprovalSaysThatAFileIsReplaced(t *testing.T) {
+	e, _ := setup(t)
+	path := put(t, e, "a", "old\n")
+	if _, err := e.read(path, 1, 0); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{"a": "replace all of a (1 bytes, now 4)", "b": "write b (1 bytes)"} {
+		raw, _ := json.Marshal(m{"path": path, "content": "x"})
+		if c, err := e.writeFile().Plan(raw); err != nil || c.Summary != want {
+			t.Errorf("%+v %v, want %q", c, err, want)
+		}
+	}
 }
 
 func TestApprovalShowsTheChange(t *testing.T) {

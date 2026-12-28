@@ -54,6 +54,47 @@ func TestSearchSkipsIgnoredFiles(t *testing.T) {
 	}
 }
 
+func TestGlobSkipsDeletedFiles(t *testing.T) {
+	e, call := setup(t)
+	put(t, e, "kept.go", "package a\n")
+	deleted := put(t, e, "deleted.go", "package a\n")
+	for _, args := range [][]string{{"init", "-q"}, {"add", "."}} {
+		if out, err := exec.Command("git", append([]string{"-C", e.Root}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+	}
+	if err := os.Remove(deleted); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := call("glob", m{"pattern": "*.go"}); err != nil || out != "kept.go\n" {
+		t.Errorf("%q %v", out, err)
+	}
+}
+
+func TestGrepStaysInside(t *testing.T) {
+	e, call := setup(t)
+	put(t, e, "dir/secret", "tracked\n")
+	for _, args := range [][]string{{"init", "-q"}, {"add", "."}} {
+		if out, err := exec.Command("git", append([]string{"-C", e.Root}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+	}
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "secret"), []byte("hit"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Git still lists dir/secret after its folder became a link.
+	if err := os.RemoveAll(filepath.Join(e.Root, "dir")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(e.Root, "dir")); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := call("grep", m{"pattern": "hit"}); err != nil || out != "No matches" {
+		t.Errorf("%q %v", out, err)
+	}
+}
+
 func TestGrepLimits(t *testing.T) {
 	e, call := setup(t)
 	put(t, e, "many", strings.Repeat("hit\n", 400))

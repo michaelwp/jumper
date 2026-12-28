@@ -62,8 +62,12 @@ func listFiles(ctx context.Context, dir string) ([]string, error) {
 		last := ""
 		for _, f := range strings.Split(string(out), "\x00") {
 			if f != "" && f != last {
-				files = append(files, filepath.FromSlash(f))
 				last = f
+				// The index still lists files that were deleted from the disk.
+				if _, err := os.Lstat(filepath.Join(dir, f)); errors.Is(err, os.ErrNotExist) {
+					continue
+				}
+				files = append(files, filepath.FromSlash(f))
 			}
 		}
 		// Nothing listed can mean that dir itself is ignored; then look directly.

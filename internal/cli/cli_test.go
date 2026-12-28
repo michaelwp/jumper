@@ -50,6 +50,34 @@ func TestSystemPromptPrefersAgentsFile(t *testing.T) {
 	}
 }
 
+func TestSystemPromptStaysInside(t *testing.T) {
+	dir, outside := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "key"), []byte("private"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	agents := filepath.Join(dir, "AGENTS.md")
+	if err := os.Symlink(filepath.Join(outside, "key"), agents); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := systemPrompt(dir); err == nil || !strings.Contains(err.Error(), "AGENTS.md is a link") || s != "" {
+		t.Errorf("%q %v", s, err)
+	}
+
+	// A link to another file in the project is fine.
+	if err := os.Remove(agents); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "CLAUDE.md"), []byte("shared"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("CLAUDE.md", agents); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := systemPrompt(dir); err != nil || !strings.Contains(s, "from AGENTS.md:\n\nshared") {
+		t.Errorf("%q %v", s, err)
+	}
+}
+
 func TestPromptJoinsPastedLines(t *testing.T) {
 	u := &plain{lines: readLines(strings.NewReader("one\r\ntwo\n")), out: &bytes.Buffer{}}
 	if s, ok := u.prompt(); !ok || s != "one\ntwo" {
