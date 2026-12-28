@@ -22,15 +22,30 @@ On macOS or Linux, with [Homebrew](https://brew.sh):
 brew install michaelwp/tap/jumper
 ```
 
-Or from source, with Go 1.25.5 or later. Go downloads the newer version that jumper is built with if you do not have it.
+Then sign in to the Claude API, once:
 
 ```sh
-git clone https://github.com/michaelwp/jumper.git && cd jumper
-go install .     # puts jumper in $(go env GOPATH)/bin, which must be on your PATH
 ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
 ```
 
-To build it in this folder instead, run `go build -o jumper .` and start it with `./jumper`.
+Later:
+
+```sh
+jumper -version         # which version is this?
+brew upgrade jumper     # get the newest one
+brew uninstall jumper   # remove it; your settings and sessions stay in ~/.jumper
+```
+
+### From source
+
+This needs Go 1.25.5 or later. Go downloads the newer version that jumper is built with if you do not have it.
+
+```sh
+git clone https://github.com/michaelwp/jumper.git && cd jumper
+go install .   # puts jumper in $(go env GOPATH)/bin, which must be on your PATH
+```
+
+To build it in this folder instead, run `go build -o jumper .` and start it with `./jumper`. If you also have the Homebrew version, `which -a jumper` shows which one runs first.
 
 ## Use
 
@@ -179,6 +194,27 @@ Linting needs [golangci-lint](https://golangci-lint.run) version 2 (`brew instal
 The commit hook, `.githooks/pre-commit`, lints and tests the staged files and stops the commit if either fails. It skips commits that change no Go code, lint settings or hooks. `git commit --no-verify` goes around it.
 
 The tests sit next to the code they cover. They use a fake API server and temporary folders, so they cost nothing and leave your sessions alone.
+
+### Release
+
+[Releases](https://github.com/michaelwp/jumper/releases) are git tags. Homebrew builds them from source with the formula in [michaelwp/homebrew-tap](https://github.com/michaelwp/homebrew-tap).
+
+1. Run `make check` and [`govulncheck ./...`](https://go.dev/doc/security/vuln/). Fix what they find, then push `main`.
+2. Tag and publish, with the new version in place of `0.2.0`:
+
+   ```sh
+   git tag -a v0.2.0 -m "jumper 0.2.0" && git push origin v0.2.0
+   gh release create v0.2.0 --verify-tag --generate-notes
+   ```
+
+3. Get the checksum of the source:
+
+   ```sh
+   curl -fsSL https://github.com/michaelwp/jumper/archive/refs/tags/v0.2.0.tar.gz | shasum -a 256
+   ```
+
+4. In the tap, put the new version in `url` and the checksum in `sha256` of `Formula/jumper.rb`, and push.
+5. Check it with `brew update && brew upgrade jumper && brew test jumper`.
 
 ## License
 
