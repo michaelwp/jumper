@@ -7,8 +7,11 @@ import (
 	"time"
 )
 
-// hops is the jumper going back and forth.
-var hops = []string{"o    ", " °   ", "  o  ", "   ° ", "    o", "   ° ", "  o  ", " °   "}
+// hops is a small flea going back and forth. It turns around at the ends.
+var hops = []string{
+	"▟▙.      ", "  ▀▛'    ", "    ▟▙.  ", "      ▀▛'",
+	"      .▟▙", "    '▜▀  ", "  .▟▙    ", "'▜▀      ",
+}
 
 const (
 	hopTime     = 130 * time.Millisecond

@@ -94,3 +94,11 @@ func TestElapsed(t *testing.T) {
 		}
 	}
 }
+
+func TestHopsKeepTheirWidth(t *testing.T) {
+	for _, h := range hops {
+		if len([]rune(h)) != len([]rune(hops[0])) {
+			t.Errorf("%q would make the label jump", h)
+		}
+	}
+}

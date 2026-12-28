@@ -17,8 +17,14 @@ var letters = [][]string{
 	{"████ ", "██ ██", "████ ", "██ ██", "██ ██"},
 }
 
+// The flea faces right. In the air its legs trail behind.
+var (
+	fleaSitting = []string{"▟██▙•", "╱╲╱╲ "}
+	fleaJumping = []string{"▟██▙•", "╱╱╱  "}
+)
+
 const (
-	airRows    = 3 // room above the letters for the hop
+	airRows    = 4 // room above the letters for the hop
 	hopFrames  = 5
 	frameTime  = 35 * time.Millisecond
 	bannerRows = airRows + 5
@@ -75,7 +81,7 @@ func welcome(w io.Writer, s screen, signedIn, asks bool, sleep func(time.Duratio
 	fmt.Fprintln(w)
 }
 
-// animate hops along the name; each letter appears where the jumper lands.
+// animate hops along the name; each letter appears where the flea lands.
 func animate(w io.Writer, s screen, sleep func(time.Duration)) {
 	first := true
 	for i := range letters {
@@ -96,7 +102,7 @@ func animate(w io.Writer, s screen, sleep func(time.Duration)) {
 	}
 }
 
-// frame draws the banner with some letters shown and the jumper on its way to
+// frame draws the banner with some letters shown and the flea on its way to
 // a letter, with left frames to go before it lands.
 func frame(s screen, shown, target, left int) []string {
 	center := func(i int) int { // column of the middle of a letter
@@ -110,18 +116,18 @@ func frame(s screen, shown, target, left int) []string {
 		return x + len([]rune(letters[i][0]))/2
 	}
 	from, to := center(target-1), center(target)
-	x := to - (to-from)*left/hopFrames
+	x := max(to-(to-from)*left/hopFrames-2, 0) // the flea's left edge
+	flea := fleaSitting
+	if left > 0 {
+		flea = fleaJumping
+	}
 	height := [hopFrames]int{0, 1, 2, 2, 1}[left]
 
 	lines := make([]string, 0, bannerRows)
 	for row := range airRows {
 		line := ""
-		if row == airRows-1-height {
-			figure := "o"
-			if left > 0 {
-				figure = "°"
-			}
-			line = strings.Repeat(" ", x) + s.paint("1;33", figure)
+		if part := row - (airRows - len(flea) - height); part >= 0 && part < len(flea) {
+			line = strings.Repeat(" ", x) + s.paint("33", strings.TrimRight(flea[part], " "))
 		}
 		lines = append(lines, line)
 	}

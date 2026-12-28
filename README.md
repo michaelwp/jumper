@@ -1,3 +1,5 @@
+<img src="assets/flea.svg" alt="" width="96">
+
 # jumper
 
 A small coding agent for the terminal, written in Go. It sends your message to Claude, runs the tools Claude asks for, and repeats until the work is done.
