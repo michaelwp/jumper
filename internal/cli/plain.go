@@ -91,33 +91,42 @@ func (u *plain) approve(ctx context.Context, call *tools.Call) agent.Decision {
 	if u.lines == nil {
 		return agent.Deny // nobody to ask
 	}
+	fmt.Fprint(u.out, u.screen.detail(call))
+	if picked, ok := u.ask(ctx, question(call), choices(call)); ok {
+		return picked.decision
+	}
+	return agent.Deny
+}
+
+func (u *plain) ask(ctx context.Context, title string, options []choice) (choice, bool) {
 	// Throw away what was typed before the question, so it cannot answer it.
 	for drained := false; !drained; {
 		select {
 		case _, ok := <-u.lines:
 			if !ok {
-				return agent.Deny
+				return choice{}, false
 			}
 		default:
 			drained = true
 		}
 	}
-	fmt.Fprint(u.out, u.screen.detail(call))
-	fmt.Fprintf(u.out, "  %s\n", u.screen.paint(colorQuestion, question(call)))
-	for _, o := range choices(call) {
+	fmt.Fprintf(u.out, "  %s\n", u.screen.paint(colorQuestion, title))
+	for _, o := range options {
 		fmt.Fprintf(u.out, "    %s\n", u.screen.paint(o.color, o.label()))
 	}
 	for {
 		fmt.Fprint(u.out, "  Type a letter and press Enter: ")
 		select {
 		case <-ctx.Done():
-			return agent.Deny
+			return choice{}, false
 		case s, ok := <-u.lines:
 			if !ok {
-				return agent.Deny
+				return choice{}, false
 			}
-			if d, ok := decision(call, s); ok {
-				return d
+			for _, o := range options {
+				if o.matches(strings.TrimSpace(s)) {
+					return o, true
+				}
 			}
 		}
 	}

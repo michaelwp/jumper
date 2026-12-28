@@ -30,6 +30,9 @@ type app struct {
 	home   string // where jumper keeps its own files
 	// confirm is when to ask before a call, one of the settings.Confirm values.
 	confirm string
+	store   session.Store
+	model   string          // from the command line, or empty
+	resumed bool            // -continue or -resume was given
 	tools   json.RawMessage // definitions, as sessions store them
 }
 
@@ -49,6 +52,10 @@ func Run(args []string) error {
 	}
 	if err != nil {
 		return err
+	}
+	if opts.version {
+		fmt.Println("jumper", currentVersion())
+		return nil
 	}
 	terminal := term.IsTerminal(os.Stdin)
 	if !terminal && opts.prompt == "" {
@@ -99,7 +106,7 @@ func newApp(home string, opts options, ui console) (*app, error) {
 	}
 	answer := &highlighter{w: ui.answers(), color: ui.colorAnswers()}
 	notify := func(kind agent.Note, text string) { fmt.Fprint(ui.status(), ui.colors().note(kind, text)) }
-	a := &app{ui: ui, answer: answer, root: env.Root, home: home, confirm: opts.Confirm, agent: &agent.Agent{
+	a := &app{ui: ui, answer: answer, root: env.Root, home: home, confirm: opts.Confirm, store: store, model: opts.Model, resumed: saved != nil, agent: &agent.Agent{
 		Client: anthropic.NewClient(), Tools: env.All(), Effort: opts.Effort,
 		MaxTokens: opts.MaxTokens, MaxSteps: opts.MaxSteps,
 		Out: answer, Notify: notify, Working: ui.working, Preview: ui.preview, Save: store.Save,
@@ -119,17 +126,7 @@ func newApp(home string, opts options, ui console) (*app, error) {
 		}
 		return a, a.newSession(model)
 	}
-	if string(saved.Tools) != string(a.tools) {
-		if saved.Messages, err = agent.StripThinking(saved.Messages); err != nil {
-			return nil, err
-		}
-		saved.Tools = a.tools
-	}
-	if opts.Model != "" {
-		saved.Model = opts.Model
-	}
-	a.agent.Session = saved
-	return a, nil
+	return a, a.resume(saved)
 }
 
 // openSession finds the directory to work in and the session to resume, which

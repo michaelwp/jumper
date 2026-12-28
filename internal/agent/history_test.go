@@ -34,3 +34,23 @@ func TestStripThinking(t *testing.T) {
 		t.Fatalf("%s %v", got, err)
 	}
 }
+
+func TestLastExchange(t *testing.T) {
+	var msgs []json.RawMessage
+	for _, m := range []string{
+		`{"role":"user","content":[{"type":"text","text":"old"}]}`,
+		`{"role":"assistant","content":[{"type":"text","text":"old answer"}]}`,
+		`{"role":"user","content":[{"type":"text","text":"new"}]}`,
+		`{"role":"assistant","content":[{"type":"thinking","thinking":"x"},{"type":"text","text":"looking"},{"type":"tool_use","id":"t"}]}`,
+		`{"role":"user","content":[{"type":"tool_result","tool_use_id":"t","content":[{"type":"text","text":"secret"}]}]}`,
+		`{"role":"assistant","content":[{"type":"text","text":"done"}]}`,
+	} {
+		msgs = append(msgs, json.RawMessage(m))
+	}
+	if m, a := LastExchange(msgs); m != "new" || a != "looking\n\ndone" {
+		t.Errorf("%q %q", m, a)
+	}
+	if m, a := LastExchange(msgs[:3]); m != "new" || a != "" {
+		t.Errorf("%q %q", m, a)
+	}
+}

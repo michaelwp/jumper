@@ -16,6 +16,7 @@ type options struct {
 	prompt            string
 	cont              bool
 	resume            string
+	version           bool
 }
 
 // parseOptions reads the command line. Flags go before the saved settings.
@@ -33,6 +34,7 @@ func parseOptions(args []string, saved settings.Settings) (options, error) {
 	fs.BoolVar(&yes, "yes", false, "the same as -confirm never (only in a sandbox)")
 	fs.BoolVar(&o.cont, "continue", false, "resume the latest session in this directory")
 	fs.StringVar(&o.resume, "resume", "", "resume the session with this `id`")
+	fs.BoolVar(&o.version, "version", false, "print the version and exit")
 	fs.SetOutput(io.Discard) // the caller reports errors
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {

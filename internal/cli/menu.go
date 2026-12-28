@@ -12,21 +12,26 @@ import (
 // Someone who is typing a message when the question appears must not answer it.
 const calm = 400 * time.Millisecond
 
-// choice is one answer to the question whether a call may run.
+// choice is one answer to a question.
 type choice struct {
 	letter, text string
-	decision     agent.Decision
 	color        string
+	decision     agent.Decision // when the question is whether a call may run
+	fallback     bool           // also chosen by typing something else
 }
 
 func choices(call *tools.Call) []choice {
-	list := []choice{{"y", "yes", agent.Allow, colorAdded}, {"n", "no", agent.Deny, colorRemoved}}
+	list := []choice{
+		{letter: "y", text: "yes", color: colorAdded, decision: agent.Allow},
+		// Anything else that is typed is not a yes, so it allows nothing.
+		{letter: "n", text: "no", color: colorRemoved, decision: agent.Deny, fallback: true},
+	}
 	if call.AlwaysKey != "" {
 		what := call.AlwaysKey
 		if call.Kind == tools.Command {
 			what = "this exact command in this folder" // it is shown above the question
 		}
-		list = append(list, choice{"a", "always, for " + what, agent.AllowAlways, colorCommand})
+		list = append(list, choice{letter: "a", text: "always, for " + what, color: colorCommand, decision: agent.AllowAlways})
 	}
 	return list
 }
@@ -57,12 +62,28 @@ type menu struct {
 	selected int
 	typed    string
 	since    time.Time
-	armed    bool // the keyboard has rested, so keys are meant for the menu
-	answer   chan agent.Decision
+	armed    bool        // the keyboard has rested, so keys are meant for the menu
+	unclear  bool        // what is typed matches no option
+	answer   chan choice // closed when the user quits instead
 }
 
-func newMenu(call *tools.Call) *menu {
-	return &menu{title: question(call), options: choices(call), since: time.Now(), answer: make(chan agent.Decision, 1)}
+func newMenu(title string, options []choice) *menu {
+	return &menu{title: title, options: options, since: time.Now(), answer: make(chan choice, 1)}
+}
+
+// find returns the option that typed means, or -1.
+func find(options []choice, typed string) int {
+	for i, o := range options {
+		if o.matches(typed) {
+			return i
+		}
+	}
+	for i, o := range options {
+		if o.fallback {
+			return i
+		}
+	}
+	return -1
 }
 
 // press handles a key and reports whether the user has chosen.
@@ -70,11 +91,13 @@ func (m *menu) press(k key) (chosen bool) {
 	last := len(m.options) - 1
 	switch k.kind {
 	case keyEnter:
-		return true
+		return !m.unclear
 	case keyUp:
-		m.selected, m.typed = max(m.selected-1, 0), ""
+		m.selected = max(m.selected-1, 0)
+		m.write("")
 	case keyDown:
-		m.selected, m.typed = min(m.selected+1, last), ""
+		m.selected = min(m.selected+1, last)
+		m.write("")
 	case keyBackspace:
 		if r := []rune(m.typed); len(r) > 0 {
 			m.write(string(r[:len(r)-1]))
@@ -89,21 +112,14 @@ func (m *menu) press(k key) (chosen bool) {
 
 // write sets the typed answer and selects the option it means.
 func (m *menu) write(typed string) {
-	m.typed = typed
+	m.typed, m.unclear = typed, false
 	if typed == "" {
 		return
 	}
-	for i, o := range m.options {
-		if o.matches(typed) {
-			m.selected = i
-			return
-		}
-	}
-	// Anything else is not a yes, so that Enter after it allows nothing.
-	for i, o := range m.options {
-		if o.decision == agent.Deny {
-			m.selected = i
-		}
+	if i := find(m.options, typed); i >= 0 {
+		m.selected = i
+	} else {
+		m.unclear = true
 	}
 }
 

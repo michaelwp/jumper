@@ -250,6 +250,41 @@ func TestBoxTypingDoesNotAnswer(t *testing.T) {
 	}
 }
 
+func TestBoxAsk(t *testing.T) {
+	options := []choice{{letter: "c", text: "continue"}, {letter: "n", text: "new session"}}
+	for keys, want := range map[string]string{
+		"\r": "c", "\x1b[B\r": "n", "n\r": "n", "new\r": "n",
+		"fix it\r\x15n\r": "n", // a message is not an answer
+		"\x03":            "",  // quits
+		"\x04":            "",
+	} {
+		t.Run(fmt.Sprintf("%q", keys), func(t *testing.T) {
+			t.Parallel()
+			b := openBox(t, 44, 20)
+			got := make(chan string, 1)
+			go func() {
+				picked, ok := b.box.ask(context.Background(), "Which?", options)
+				if ok == (picked.letter == "") {
+					t.Errorf("%v %v", picked, ok)
+				}
+				got <- picked.letter
+			}()
+			b.wait("❯ [c] continue")
+			time.Sleep(calm)
+			b.typeKeys(keys)
+			if letter := <-got; letter != want {
+				t.Errorf("got %q, want %q", letter, want)
+			}
+			if want == "" {
+				if _, ok := b.prompt(); ok {
+					t.Error("did not quit")
+				}
+			}
+			b.term.checkFrame()
+		})
+	}
+}
+
 func TestBoxInterruptsQuestion(t *testing.T) {
 	b := openBox(t, 60, 24)
 	ctx, stop := b.interruptible()

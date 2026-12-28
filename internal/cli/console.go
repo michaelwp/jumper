@@ -4,7 +4,6 @@ import (
 	"context"
 	"io"
 	"os"
-	"strings"
 
 	"jumper/internal/agent"
 	"jumper/internal/term"
@@ -17,6 +16,8 @@ type console interface {
 	open() error
 	close()
 	prompt() (string, bool) // the next message, or false to quit
+	// ask lets the user choose. It returns false if ctx ends or the user quits.
+	ask(ctx context.Context, title string, options []choice) (choice, bool)
 	approve(ctx context.Context, call *tools.Call) agent.Decision
 	preview(call *tools.Call) // show a change that needs no question
 	working(label string)     // see agent.Agent.Working
@@ -56,16 +57,4 @@ func newConsole(interactive, terminal bool) console {
 		}
 	}
 	return p
-}
-
-// decision reads a typed answer to a question. It is false when the answer
-// makes no sense.
-func decision(call *tools.Call, answer string) (agent.Decision, bool) {
-	answer = strings.TrimSpace(answer)
-	for _, o := range choices(call) {
-		if o.matches(answer) {
-			return o.decision, true
-		}
-	}
-	return agent.Deny, false
 }

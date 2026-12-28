@@ -65,16 +65,6 @@ func (s screen) failure(err error) string {
 	return s.paint(colorError, "! ") + s.paint(colorRemoved, strings.ReplaceAll(term.Clean(err.Error()), "\n", "\n  ")) + "\n"
 }
 
-func (s screen) decision(d agent.Decision) string {
-	switch d {
-	case agent.Allow:
-		return s.paint(colorAdded, "yes")
-	case agent.AllowAlways:
-		return s.paint(colorCommand, "always")
-	}
-	return s.paint(colorRemoved, "no")
-}
-
 const (
 	codeIndent   = "    "
 	previewLines = 20

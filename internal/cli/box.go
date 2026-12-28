@@ -158,9 +158,7 @@ func (b *box) read() {
 		if err != nil { // the terminal is gone
 			b.mu.Lock()
 			b.stop()
-			b.quit = true
-			b.answer(agent.Deny)
-			b.signal()
+			b.leave()
 			b.mu.Unlock()
 			return
 		}
@@ -191,14 +189,15 @@ func (b *box) press(k key) {
 	}
 	last := b.typed
 	b.typed = time.Now()
-	if m := b.menu; m != nil && k.kind != keyInterrupt && k.kind != keyRedraw {
+	if m := b.menu; m != nil && k.kind != keyInterrupt && k.kind != keyEOF && k.kind != keyRedraw {
 		if last.Before(m.since) {
 			last = m.since
 		}
 		m.armed = m.armed || b.typed.Sub(last) >= calm
 		if m.armed {
 			if m.press(k) {
-				b.answer(m.options[m.selected].decision)
+				m.answer <- m.options[m.selected]
+				b.menu = nil
 			}
 			b.draw(nil)
 			return
@@ -224,18 +223,16 @@ func (b *box) press(k key) {
 				e.pos = len(e.text)
 				b.queue = nil
 			}
-		case len(b.input.text) > 0:
+		case len(b.input.text) > 0 && b.menu == nil:
 			b.input.set(nil)
 		default:
-			b.quit = true
-			b.signal()
+			b.leave()
 		}
 	case keyEOF:
-		if len(b.input.text) > 0 {
+		if len(b.input.text) > 0 && b.menu == nil {
 			b.input.apply(key{kind: keyDelete})
 		} else if b.cancel == nil {
-			b.quit = true
-			b.signal()
+			b.leave()
 		}
 	case keyRedraw:
 		b.redraw()
@@ -246,12 +243,14 @@ func (b *box) press(k key) {
 	b.draw(nil)
 }
 
-// answer closes the menu.
-func (b *box) answer(d agent.Decision) {
+// leave quits, also from a question.
+func (b *box) leave() {
+	b.quit = true
 	if b.menu != nil {
-		b.menu.answer <- d
+		close(b.menu.answer)
 		b.menu = nil
 	}
+	b.signal()
 }
 
 func (b *box) prompt() (string, bool) {
@@ -278,29 +277,40 @@ func (b *box) prompt() (string, bool) {
 }
 
 func (b *box) approve(ctx context.Context, call *tools.Call) agent.Decision {
-	m := newMenu(call)
+	fmt.Fprint(b, b.colors().detail(call))
+	if picked, ok := b.ask(ctx, question(call), choices(call)); ok {
+		return picked.decision
+	}
+	return agent.Deny
+}
+
+func (b *box) ask(ctx context.Context, title string, options []choice) (choice, bool) {
+	m := newMenu(title, options)
 	b.mu.Lock()
+	if b.quit {
+		b.mu.Unlock()
+		return choice{}, false
+	}
 	b.menu = m
-	b.print(b.style().detail(call))
-	quit := b.quit
+	b.draw(nil)
 	b.mu.Unlock()
 
-	d := agent.Deny
-	if !quit {
-		select {
-		case <-ctx.Done():
-		case d = <-m.answer:
-		}
+	var picked choice
+	ok := false
+	select {
+	case <-ctx.Done():
+	case picked, ok = <-m.answer:
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.menu = nil
-	if quit || ctx.Err() != nil {
+	if !ok || ctx.Err() != nil {
 		b.draw(nil)
-		return agent.Deny
+		return choice{}, false
 	}
-	b.print("  " + m.title + " " + b.style().decision(d) + "\n")
-	return d
+	name, _, _ := strings.Cut(picked.text, ",")
+	b.print("  " + title + " " + b.style().paint(picked.color, name) + "\n")
+	return picked, true
 }
 
 func (b *box) preview(call *tools.Call) {

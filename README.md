@@ -16,7 +16,13 @@ A small coding agent for the terminal, written in Go. It sends your message to C
 
 ## Install
 
-You need Go 1.25.5 or later and macOS or Linux.
+On macOS or Linux, with [Homebrew](https://brew.sh):
+
+```sh
+brew install michaelwp/tap/jumper
+```
+
+Or from source, with Go 1.25.5 or later. Go downloads the newer version that jumper is built with if you do not have it.
 
 ```sh
 git clone https://github.com/michaelwp/jumper.git && cd jumper
@@ -34,7 +40,7 @@ Run it from the project you want to work on:
 jumper                          # interactive
 jumper -p "explain this repo"   # one prompt, then exit
 jumper < task.txt               # piped input is the prompt (ignored with -p)
-jumper -continue                # resume the latest session in this directory
+jumper -continue                # resume the latest session here without asking
 jumper -resume <id>             # resume a session by id, in its own directory
 ```
 
@@ -46,6 +52,7 @@ jumper -resume <id>             # resume a session by id, in its own directory
 | `-effort` | `medium` | `low`, `medium`, `high`, `xhigh` or `max` |
 | `-max-steps` | 100 | Model requests allowed for each message |
 | `-max-tokens` | 128000 | Output limit for each response |
+| `-version` | | Print the version and exit |
 
 Flags are for one run. To change a setting for good, use `/set` in a session:
 
@@ -97,6 +104,8 @@ An interactive start shows a short welcome screen, with a flea that hops along t
 The frame is for interactive use. `-p` and pipes give plain text, and so do terminals smaller than 40 by 14 or with `NO_COLOR` set.
 
 If the directory has an `AGENTS.md` (or else a `CLAUDE.md`), it is added to the system prompt when a session starts.
+
+When you start jumper in a directory where you used it before, it asks whether to continue the last session or start a new one. If you continue, it shows where you stopped. `-p` and piped input always start a new session, unless you add `-continue`.
 
 Sessions are saved in `~/.jumper/sessions`, readable only by you. They hold the full conversation, including the content of files that Claude read. Delete a file there to delete that session.
 

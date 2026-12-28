@@ -24,6 +24,8 @@ type Session struct {
 	System   string            `json:"system"`
 	Tools    json.RawMessage   `json:"tools"`
 	Messages []json.RawMessage `json:"messages"`
+
+	Used time.Time `json:"-"` // when it was last saved, set by Latest
 }
 
 var validID = regexp.MustCompile(`^[0-9]{8}-[0-9]{6}-[0-9a-f]{6}$`)
@@ -34,6 +36,9 @@ func New(dir, model, system string, tools json.RawMessage) *Session {
 	id := time.Now().Format("20060102-150405") + "-" + hex.EncodeToString(b[:])
 	return &Session{ID: id, Dir: dir, Model: model, System: system, Tools: tools}
 }
+
+// ErrNone means that a directory has no saved session.
+var ErrNone = errors.New("there is no saved session for this directory")
 
 // Store is a directory of saved sessions.
 type Store struct{ Dir string }
@@ -98,10 +103,11 @@ func (s Store) Latest(dir string) (*Session, error) {
 	sort.Slice(files, func(i, j int) bool { return files[i].mod.After(files[j].mod) })
 	for _, f := range files {
 		if sess, err := s.Load(f.id); err == nil && sess.Dir == dir {
+			sess.Used = f.mod
 			return sess, nil
 		}
 	}
-	return nil, errors.New("there is no saved session for this directory")
+	return nil, ErrNone
 }
 
 func cutJSON(name string) (string, bool) {

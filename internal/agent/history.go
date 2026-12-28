@@ -3,6 +3,7 @@ package agent
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
 )
@@ -82,4 +83,36 @@ func StripThinking(msgs []json.RawMessage) ([]json.RawMessage, error) {
 		out = append(out, b)
 	}
 	return out, nil
+}
+
+// LastExchange returns the last message the user typed and what the model has
+// said since. Either can be empty.
+func LastExchange(msgs []json.RawMessage) (message, answer string) {
+	for _, raw := range msgs {
+		var m struct {
+			Role    string `json:"role"`
+			Content []struct {
+				Type string `json:"type"`
+				Text string `json:"text"`
+			} `json:"content"`
+		}
+		if json.Unmarshal(raw, &m) != nil {
+			continue // this is only for showing
+		}
+		var texts []string
+		for _, b := range m.Content {
+			if b.Type == "text" && b.Text != "" {
+				texts = append(texts, b.Text)
+			}
+		}
+		text := strings.Join(texts, "\n")
+		switch {
+		case text == "":
+		case m.Role == "user":
+			message, answer = text, ""
+		default:
+			answer = strings.TrimPrefix(answer+"\n\n"+text, "\n\n")
+		}
+	}
+	return message, answer
 }

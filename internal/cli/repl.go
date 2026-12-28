@@ -51,6 +51,11 @@ func (a *app) repl() error {
 	}
 	defer a.ui.close()
 	a.welcome()
+	if a.resumed {
+		a.recap()
+	} else if ok, err := a.offerPrevious(); err != nil || !ok {
+		return err
+	}
 	s := a.agent.Session
 	a.info("%s in %s · session %s · /help for commands", s.Model, a.root, s.ID)
 	for {
