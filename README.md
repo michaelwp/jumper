@@ -67,10 +67,16 @@ When input does not come from a terminal, as in a pipe or a CI job, there is nob
 
 | Path | What it does |
 | --- | --- |
-| `main.go` | Flags, prompt, approval questions, system prompt |
-| `internal/agent` | The loop: streaming, tool calls, stop reasons |
-| `internal/tools` | The tools. To add one, write a `Tool` and list it in `All` |
-| `internal/session` | Saved conversations, in `~/.jumper/sessions` |
+| `main.go` | Entry point |
+| `internal/cli` | Flags, startup, the interactive prompt, approval questions, system prompt |
+| `internal/agent` | The loop between Claude and the tools |
+| `internal/tools` | One file per tool, plus the path checks and output limits they share |
+| `internal/session` | Saved conversations |
+| `internal/term` | Terminal helpers, such as making control characters visible |
+
+In `internal/agent`, `agent.go` has the loop and stop reasons, `request.go` builds and streams one API request, `toolcalls.go` approves and runs tools, and `history.go` keeps the messages.
+
+To add a tool, write a function that returns a `Tool` in its own file in `internal/tools`, and list it in `All` in `tools.go`. To add an in-session command, edit `command` and `help` in `internal/cli/repl.go`.
 
 Things to keep when changing the loop:
 

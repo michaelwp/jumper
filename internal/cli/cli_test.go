@@ -1,0 +1,96 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"jumper/internal/agent"
+	"jumper/internal/tools"
+)
+
+func TestParseOptions(t *testing.T) {
+	o, err := parseOptions(nil)
+	if err != nil || o.effort != "medium" || o.maxSteps != 100 || o.maxTokens != 128000 || o.yes {
+		t.Fatalf("defaults %+v %v", o, err)
+	}
+	for _, args := range [][]string{{"hello"}, {"-effort", "huge"}, {"-continue", "-resume", "x"}, {"-nope"}} {
+		if _, err := parseOptions(args); err == nil {
+			t.Errorf("accepted %v", args)
+		}
+	}
+}
+
+func TestIsCommand(t *testing.T) {
+	for line, want := range map[string]bool{"/help": true, "/typo": true, "/etc/hosts is wrong": false, "/tmp/x": false, "hi": false} {
+		if isCommand(line) != want {
+			t.Errorf("isCommand(%q) = %v", line, !want)
+		}
+	}
+}
+
+func TestSystemPromptPrefersAgentsFile(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "CLAUDE.md"), []byte("from claude"), 0o644)
+	if s, err := systemPrompt(dir); err != nil || !strings.Contains(s, "from claude") {
+		t.Fatal(s, err)
+	}
+	os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte("from agents"), 0o644)
+	if s, err := systemPrompt(dir); err != nil || !strings.Contains(s, "from agents") || strings.Contains(s, "from claude") {
+		t.Fatal(s, err)
+	}
+}
+
+func TestPromptJoinsPastedLines(t *testing.T) {
+	u := &ui{lines: readLines(strings.NewReader("one\r\ntwo\n")), out: &bytes.Buffer{}}
+	if s, ok := u.prompt(); !ok || s != "one\ntwo" {
+		t.Fatalf("%q %v", s, ok)
+	}
+	if _, ok := u.prompt(); ok {
+		t.Fatal("no end of input")
+	}
+}
+
+func TestApprove(t *testing.T) {
+	ask := func(call *tools.Call, early string, answers ...string) (agent.Decision, string) {
+		lines, out := make(chan string, 10), &bytes.Buffer{}
+		if early != "" {
+			lines <- early
+		}
+		go func() {
+			time.Sleep(50 * time.Millisecond) // after the question
+			for _, a := range answers {
+				lines <- a
+			}
+			close(lines)
+		}()
+		return (&ui{lines: lines, out: out}).approve(context.Background(), call), out.String()
+	}
+	always := &tools.Call{AlwaysKey: "this"}
+	for _, c := range []struct {
+		call    *tools.Call
+		early   string
+		answers []string
+		want    agent.Decision
+	}{
+		{always, "", []string{"y"}, agent.Allow},
+		{always, "", []string{"huh", " A "}, agent.AllowAlways},
+		{&tools.Call{}, "", []string{"a", "n"}, agent.Deny}, // "always" is not on offer
+		{always, "y", nil, agent.Deny},                      // typed before the question
+		{always, "", nil, agent.Deny},
+	} {
+		if got, _ := ask(c.call, c.early, c.answers...); got != c.want {
+			t.Errorf("early %q, answers %q: got %v, want %v", c.early, c.answers, got, c.want)
+		}
+	}
+	if _, out := ask(&tools.Call{Detail: "rm\x1b[2K"}, "", "n"); strings.Contains(out, "\x1b") {
+		t.Errorf("escape reached the terminal: %q", out)
+	}
+	if (&ui{out: &bytes.Buffer{}}).approve(context.Background(), always) != agent.Deny {
+		t.Error("allowed with nobody to ask")
+	}
+}

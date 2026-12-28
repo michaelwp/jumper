@@ -1,0 +1,47 @@
+package tools
+
+import (
+	"os"
+	"strings"
+	"testing"
+)
+
+func TestEdit(t *testing.T) {
+	e, call := setup(t)
+	p := put(t, e, "a.txt", "one\ntwo\ntwo\n")
+	os.Chmod(p, 0o755)
+
+	_, err := call("edit_file", m{"path": "a.txt", "old_text": "one", "new_text": "1"})
+	wantErr(t, err, "read this file")
+	if out, err := call("read_file", m{"path": "a.txt"}); err != nil || !strings.HasPrefix(out, "1\tone\n2\ttwo\n") {
+		t.Fatal(out, err)
+	}
+	_, err = call("edit_file", m{"path": "a.txt", "old_text": "two", "new_text": "2"})
+	wantErr(t, err, "occurs 2 times")
+	if _, err = call("edit_file", m{"path": "a.txt", "old_text": "two", "new_text": "2", "replace_all": true}); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(p); string(b) != "one\n2\n2\n" {
+		t.Fatalf("got %q", b)
+	}
+	if info, _ := os.Stat(p); info.Mode().Perm() != 0o755 {
+		t.Fatal("the file mode changed")
+	}
+	put(t, e, "a.txt", "changed elsewhere")
+	_, err = call("edit_file", m{"path": "a.txt", "old_text": "changed", "new_text": "x"})
+	wantErr(t, err, "changed since")
+	_, err = call("write_file", m{"path": "a.txt", "content": "x"})
+	wantErr(t, err, "changed since")
+}
+
+func TestReadParts(t *testing.T) {
+	e, call := setup(t)
+	put(t, e, "a", "1\n2\n3\n4\n")
+	out, err := call("read_file", m{"path": "a", "offset": 2, "limit": 2})
+	if err != nil || out != "2\t2\n3\t3\n[lines 2-3 of 4; continue with offset 4]" {
+		t.Fatalf("%q %v", out, err)
+	}
+	put(t, e, "bin", "a\x00b")
+	_, err = call("read_file", m{"path": "bin"})
+	wantErr(t, err, "binary")
+}
