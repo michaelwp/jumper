@@ -45,9 +45,6 @@ func TestKindsLookDifferent(t *testing.T) {
 			t.Errorf("without color: %q", got)
 		}
 	}
-	if got := (screen{}).question(&tools.Call{AlwaysKey: "this"}); got != " Allow?  [y]es / [n]o / [a]lways, for this" {
-		t.Errorf("%q", got)
-	}
 	if got := paints.failure(errors.New("a\x1b[2J")); strings.Contains(got, "\x1b[2J") {
 		t.Errorf("escape got through: %q", got)
 	}

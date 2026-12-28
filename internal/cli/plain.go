@@ -103,8 +103,12 @@ func (u *plain) approve(ctx context.Context, call *tools.Call) agent.Decision {
 		}
 	}
 	fmt.Fprint(u.out, u.screen.detail(call))
+	fmt.Fprintf(u.out, "  %s\n", u.screen.paint(colorQuestion, question(call)))
+	for _, o := range choices(call) {
+		fmt.Fprintf(u.out, "    %s\n", u.screen.paint(o.color, o.label()))
+	}
 	for {
-		fmt.Fprintf(u.out, "  %s: ", u.screen.question(call))
+		fmt.Fprint(u.out, "  Type a letter and press Enter: ")
 		select {
 		case <-ctx.Done():
 			return agent.Deny

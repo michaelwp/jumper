@@ -60,19 +60,6 @@ func (s screen) failure(err error) string {
 	return s.paint(colorError, "! ") + s.paint(colorRemoved, strings.ReplaceAll(term.Clean(err.Error()), "\n", "\n  ")) + "\n"
 }
 
-// question is the text that asks for approval of a call.
-func (s screen) question(call *tools.Call) string {
-	q := s.paint(colorQuestion, " Allow? ") + " " + s.paint(colorAdded, "[y]es") + " / " + s.paint(colorRemoved, "[n]o")
-	if call.AlwaysKey != "" {
-		what, _, multi := strings.Cut(call.AlwaysKey, "\n")
-		if multi {
-			what += " ..."
-		}
-		q += " / " + s.paint(colorCommand, "[a]lways") + ", for " + term.Clean(what)
-	}
-	return q
-}
-
 func (s screen) decision(d agent.Decision) string {
 	switch d {
 	case agent.Allow:

@@ -58,15 +58,14 @@ func newConsole(interactive, terminal bool) console {
 	return p
 }
 
-// decision reads an answer to a question. It is false when the answer makes no sense.
+// decision reads a typed answer to a question. It is false when the answer
+// makes no sense.
 func decision(call *tools.Call, answer string) (agent.Decision, bool) {
-	switch strings.ToLower(strings.TrimSpace(answer)) {
-	case "y", "yes":
-		return agent.Allow, true
-	case "n", "no":
-		return agent.Deny, true
-	case "a", "always":
-		return agent.AllowAlways, call.AlwaysKey != ""
+	answer = strings.TrimSpace(answer)
+	for _, o := range choices(call) {
+		if o.matches(answer) {
+			return o.decision, true
+		}
 	}
 	return agent.Deny, false
 }

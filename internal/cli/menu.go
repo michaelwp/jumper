@@ -1,0 +1,133 @@
+package cli
+
+import (
+	"strings"
+	"time"
+
+	"jumper/internal/agent"
+	"jumper/internal/tools"
+)
+
+// calm is how long the keyboard must rest before a key can answer a question.
+// Someone who is typing a message when the question appears must not answer it.
+const calm = 400 * time.Millisecond
+
+// choice is one answer to the question whether a call may run.
+type choice struct {
+	letter, text string
+	decision     agent.Decision
+	color        string
+}
+
+func choices(call *tools.Call) []choice {
+	list := []choice{{"y", "yes", agent.Allow, colorAdded}, {"n", "no", agent.Deny, colorRemoved}}
+	if call.AlwaysKey != "" {
+		what := call.AlwaysKey
+		if call.Kind == tools.Command {
+			what = "this exact command" // it is shown above the question
+		}
+		list = append(list, choice{"a", "always, for " + what, agent.AllowAlways, colorCommand})
+	}
+	return list
+}
+
+func (o choice) label() string { return "[" + o.letter + "] " + o.text }
+
+// matches reports whether typed is the start of the option's name.
+func (o choice) matches(typed string) bool {
+	name, _, _ := strings.Cut(o.text, ",")
+	return typed != "" && strings.HasPrefix(name, strings.ToLower(typed))
+}
+
+// question is the title above the options.
+func question(call *tools.Call) string {
+	switch call.Kind {
+	case tools.Change:
+		return "Allow this change?"
+	case tools.Read:
+		return "Allow this to be read?"
+	}
+	return "Allow this command?"
+}
+
+// menu is a question with the options to choose from.
+type menu struct {
+	title    string
+	options  []choice
+	selected int
+	typed    string
+	since    time.Time
+	armed    bool // the keyboard has rested, so keys are meant for the menu
+	answer   chan agent.Decision
+}
+
+func newMenu(call *tools.Call) *menu {
+	return &menu{title: question(call), options: choices(call), since: time.Now(), answer: make(chan agent.Decision, 1)}
+}
+
+// press handles a key and reports whether the user has chosen.
+func (m *menu) press(k key) (chosen bool) {
+	last := len(m.options) - 1
+	switch k.kind {
+	case keyEnter:
+		return true
+	case keyUp:
+		m.selected, m.typed = max(m.selected-1, 0), ""
+	case keyDown:
+		m.selected, m.typed = min(m.selected+1, last), ""
+	case keyBackspace:
+		if r := []rune(m.typed); len(r) > 0 {
+			m.write(string(r[:len(r)-1]))
+		}
+	case keyClearStart, keyWordBack:
+		m.write("")
+	case keyText:
+		m.write(m.typed + strings.NewReplacer("\n", " ", "\t", " ").Replace(k.text))
+	}
+	return false
+}
+
+// write sets the typed answer and selects the option it means.
+func (m *menu) write(typed string) {
+	m.typed = typed
+	if typed == "" {
+		return
+	}
+	for i, o := range m.options {
+		if o.matches(typed) {
+			m.selected = i
+			return
+		}
+	}
+	// Anything else is not a yes, so that Enter after it allows nothing.
+	for i, o := range m.options {
+		if o.decision == agent.Deny {
+			m.selected = i
+		}
+	}
+}
+
+// rows draws the menu, with the line for typing an answer last. The cursor
+// goes to the given column of that line.
+func (m *menu) rows(s screen) (rows []string, column int) {
+	rows = append(rows, s.paint(colorQuestion, " "+m.title+" "))
+	for i, o := range m.options {
+		mark, code := "  ", o.color
+		if i == m.selected {
+			mark, code = "❯ ", o.color+";1;7"
+		}
+		for j, l := range wrap(o.label(), max(s.columns-2, 1)) {
+			if j > 0 {
+				mark = "  "
+			}
+			rows = append(rows, s.paint(colorUser, mark)+s.paint(code, l))
+		}
+	}
+	room := max(s.columns-3, 0) // the mark and the cursor
+	typed := truncate(m.typed, room)
+	line := s.paint(colorUser, "> ") + typed
+	if typed == "" {
+		line += s.paint(colorQuiet, truncate("arrows or a letter, then Enter", room))
+	}
+	return append(rows, line), 2 + textWidth(typed)
+}

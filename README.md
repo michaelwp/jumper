@@ -103,6 +103,8 @@ Sessions are saved in `~/.jumper/sessions`, readable only by you. They hold the 
 | `write_file`, `edit_file` | Yes, unless `confirm` is `edits`. "Always" covers the working directory for this run |
 | `bash` | Yes. "Always" covers that exact command for this run |
 
+To answer a question, choose from the list with Up and Down, or type `y`, `n` or `a` (or the whole word), and press Enter. If you are typing a message when a question appears, the keys go to your message until you pause for a moment.
+
 When input does not come from a terminal, as in a pipe or a CI job, there is nobody to ask, so those calls are denied. `-p` in a terminal still asks.
 
 The `confirm` setting changes when jumper asks:

@@ -170,41 +170,96 @@ func TestBoxInterrupt(t *testing.T) {
 	}
 }
 
-func TestBoxApprove(t *testing.T) {
-	b := openBox(t, 60, 24)
-	call := &tools.Call{Detail: "- old\n+ new\x1b[2J\n", AlwaysKey: "this"}
-	ask := func(ctx context.Context) chan agent.Decision {
-		got := make(chan agent.Decision, 1)
-		go func() { got <- b.approve(ctx, call) }()
-		b.wait("│ ? ")
-		return got
-	}
-	b.typeKeys("y") // typed before the question
-	b.wait("> y")
-	got := ask(context.Background())
+func (b *boxTest) ask(ctx context.Context, call *tools.Call) chan agent.Decision {
+	b.term.t.Helper()
+	got := make(chan agent.Decision, 1)
+	go func() { got <- b.approve(ctx, call) }()
+	b.wait("❯ [y] yes")
 	b.term.checkFrame()
-	b.typeKeys("\r") // must not send the y
-	b.typeKeys("what\r")
+	return got
+}
+
+func TestBoxApprove(t *testing.T) {
+	const up, down = "\x1b[A", "\x1b[B"
+	always := &tools.Call{Kind: tools.Change, Detail: "- old\n+ new\x1b[2J\n", AlwaysKey: tools.EditsKey}
+	once := &tools.Call{Kind: tools.Command}
+	for _, c := range []struct {
+		call *tools.Call
+		keys string
+		want agent.Decision
+	}{
+		{always, "\r", agent.Allow},
+		{always, down + "\r", agent.Deny},
+		{always, down + down + down + "\r", agent.AllowAlways}, // stops at the end
+		{always, down + up + up + "\r", agent.Allow},
+		{always, "y\r", agent.Allow},
+		{always, "N\r", agent.Deny},
+		{always, "n\x7f" + up + "\r", agent.Allow},
+		{always, "n" + down + "\r", agent.AllowAlways}, // the last one counts
+		{always, "always\r", agent.AllowAlways},
+		{always, "yes but not that file\r", agent.Deny},
+		{always, "ok\x7f\x7fy\r", agent.Allow},
+		{once, "a\r", agent.Deny}, // not offered
+		{once, down + down + "\r", agent.Deny},
+	} {
+		t.Run(fmt.Sprintf("%q", c.keys), func(t *testing.T) {
+			t.Parallel()
+			b := openBox(t, 44, 24)
+			got := b.ask(context.Background(), c.call)
+			time.Sleep(calm)
+			b.typeKeys(c.keys)
+			if d := <-got; d != c.want {
+				t.Errorf("got %v, want %v", d, c.want)
+			}
+			b.wait("│ > ")
+			b.term.checkFrame()
+			if s := b.term.text(); c.call == always && (!strings.Contains(s, "│ - old") || !strings.Contains(s, "│ + new\uFFFD[2J")) {
+				t.Errorf("the change is not shown:\n%s", s)
+			}
+		})
+	}
+}
+
+// Typing that goes on when a question appears belongs to the message.
+func TestBoxTypingDoesNotAnswer(t *testing.T) {
+	b := openBox(t, 60, 24)
+	b.typeKeys("tr")
+	b.wait("> tr")
+	got := b.ask(context.Background(), &tools.Call{AlwaysKey: "x"})
+	b.typeKeys("y\r")
+	b.typeKeys("yes")
+	b.wait("waiting: try")
+	b.wait("your message: yes")
+	b.term.checkFrame()
 	select {
 	case d := <-got:
-		t.Fatalf("decided %v without an answer", d)
-	case <-time.After(50 * time.Millisecond):
+		t.Fatalf("typing answered %v", d)
+	case <-time.After(calm):
 	}
-	b.typeKeys("a\r")
-	if d := <-got; d != agent.AllowAlways {
+	b.typeKeys("no")
+	b.wait("│ > no ")
+	b.wait("❯ [n] no")
+	b.term.checkFrame()
+	b.typeKeys("\r")
+	if d := <-got; d != agent.Deny {
 		t.Errorf("got %v", d)
 	}
-	b.wait("│ > y") // the message is still there
-	if s := b.term.text(); !strings.Contains(s, "│ - old") || !strings.Contains(s, "│ + new\uFFFD[2J") {
-		t.Errorf("the change is not shown:\n%s", s)
+	b.wait("│ > yes") // still there
+	if s, _ := b.prompt(); s != "try" {
+		t.Errorf("the message became %q", s)
 	}
+}
 
-	ctx, cancel := context.WithCancel(context.Background())
-	got = ask(ctx)
-	cancel()
+func TestBoxInterruptsQuestion(t *testing.T) {
+	b := openBox(t, 60, 24)
+	ctx, stop := b.interruptible()
+	defer stop()
+	got := b.ask(ctx, &tools.Call{})
+	b.typeKeys("\x03") // works at once
 	if d := <-got; d != agent.Deny {
-		t.Errorf("got %v after an interrupt", d)
+		t.Errorf("got %v", d)
 	}
+	b.wait("│ > ")
 }
 
 func TestBoxWelcome(t *testing.T) {

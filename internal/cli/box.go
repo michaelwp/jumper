@@ -52,10 +52,9 @@ type box struct {
 	hop   int
 
 	input  editor
-	asking bool     // the input answers a question
-	draft  editor   // the message that was being typed when it was asked
-	queue  []string // messages waiting for their turn
-	reply  string
+	menu   *menu         // the open question, shown in place of the input
+	typed  time.Time     // of the last key
+	queue  []string      // messages waiting for their turn
 	ready  chan struct{} // signals a new message, answer or quit
 	quit   bool
 	cancel context.CancelFunc // stops the current turn
@@ -160,6 +159,7 @@ func (b *box) read() {
 			b.mu.Lock()
 			b.stop()
 			b.quit = true
+			b.answer(agent.Deny)
 			b.signal()
 			b.mu.Unlock()
 			return
@@ -189,24 +189,36 @@ func (b *box) press(k key) {
 	if !b.opened {
 		return
 	}
+	last := b.typed
+	b.typed = time.Now()
+	if m := b.menu; m != nil && k.kind != keyInterrupt && k.kind != keyRedraw {
+		if last.Before(m.since) {
+			last = m.since
+		}
+		m.armed = m.armed || b.typed.Sub(last) >= calm
+		if m.armed {
+			if m.press(k) {
+				b.answer(m.options[m.selected].decision)
+			}
+			b.draw(nil)
+			return
+		}
+		if k.kind == keyUp || k.kind == keyDown {
+			return // more likely meant for the menu than for earlier messages
+		}
+	}
 	switch k.kind {
 	case keyEnter:
-		text := strings.TrimSpace(b.input.take())
-		if text == "" {
-			break
-		}
-		if b.asking {
-			b.reply = text
-		} else {
+		if text := strings.TrimSpace(b.input.take()); text != "" {
 			b.queue = append(b.queue, text)
+			b.signal()
 		}
-		b.signal()
 	case keyInterrupt:
 		switch {
 		case b.stop():
 			// Waiting messages were meant to follow the stopped one, so give
 			// them back for editing.
-			if e := b.message(); len(b.queue) > 0 {
+			if e := &b.input; len(b.queue) > 0 {
 				e.pos = 0
 				e.insert(strings.Join(b.queue, "\n") + "\n")
 				e.pos = len(e.text)
@@ -234,12 +246,12 @@ func (b *box) press(k key) {
 	b.draw(nil)
 }
 
-// message is the editor with the next message, also during a question.
-func (b *box) message() *editor {
-	if b.asking {
-		return &b.draft
+// answer closes the menu.
+func (b *box) answer(d agent.Decision) {
+	if b.menu != nil {
+		b.menu.answer <- d
+		b.menu = nil
 	}
-	return &b.input
 }
 
 func (b *box) prompt() (string, bool) {
@@ -266,46 +278,29 @@ func (b *box) prompt() (string, bool) {
 }
 
 func (b *box) approve(ctx context.Context, call *tools.Call) agent.Decision {
+	m := newMenu(call)
 	b.mu.Lock()
-	b.print(b.style().detail(call) + "  " + b.style().question(call) + "\n")
-	// The question gets an empty input, so that nothing typed earlier can
-	// answer it.
-	b.draft, b.input = b.input, editor{}
-	b.asking, b.reply = true, ""
-	b.draw(nil)
+	b.menu = m
+	b.print(b.style().detail(call))
+	quit := b.quit
 	b.mu.Unlock()
 
-	defer func() {
-		b.mu.Lock()
-		b.asking = false
-		b.input, b.draft = b.draft, editor{}
-		b.draw(nil)
-		if len(b.queue) > 0 || b.quit {
-			b.signal() // it may have been received here
-		}
-		b.mu.Unlock()
-	}()
-	for {
+	d := agent.Deny
+	if !quit {
 		select {
 		case <-ctx.Done():
-			return agent.Deny
-		case <-b.ready:
-		}
-		b.mu.Lock()
-		reply, quit := b.reply, b.quit
-		b.reply = ""
-		d, ok := decision(call, reply)
-		if ok {
-			b.print("  " + b.style().decision(d) + "\n")
-		}
-		b.mu.Unlock()
-		if ctx.Err() != nil || quit {
-			return agent.Deny
-		}
-		if ok {
-			return d
+		case d = <-m.answer:
 		}
 	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.menu = nil
+	if quit || ctx.Err() != nil {
+		b.draw(nil)
+		return agent.Deny
+	}
+	b.print("  " + m.title + " " + b.style().decision(d) + "\n")
+	return d
 }
 
 func (b *box) preview(call *tools.Call) {
@@ -469,10 +464,19 @@ func (b *box) live() (rows []string, row, column int) {
 			first, _, _ := strings.Cut(q, "\n")
 			add(s.paint(colorQuiet, truncate("waiting: "+first, b.inner())))
 		}
-		mark, markColor := "> ", colorUser
-		if b.asking {
-			mark, markColor = "? ", colorWarning
+		if b.menu != nil {
+			if len(b.input.text) > 0 {
+				first, _, _ := strings.Cut(string(b.input.text), "\n")
+				add(s.paint(colorQuiet, truncate("your message: "+first, b.inner())))
+			}
+			menu, at := b.menu.rows(s)
+			row, column = len(rows)+len(menu)-1, 2+at
+			for _, l := range menu {
+				add(l)
+			}
+			return append(rows, b.rule("╰", "╯")), row, column
 		}
+		const mark = "> "
 		text, at, col := b.input.layout(b.inner() - len(mark))
 		// Show the part of a long message around the cursor.
 		visible := max(b.rows/3, 1)
@@ -482,7 +486,7 @@ func (b *box) live() (rows []string, row, column int) {
 				row, column = len(rows), 2+len(mark)+col
 			}
 			if i == 0 {
-				add(s.paint(markColor, mark) + text[i])
+				add(s.paint(colorUser, mark) + text[i])
 			} else {
 				add("  " + text[i])
 			}
