@@ -1,0 +1,91 @@
+# jumper
+
+A small coding agent for the terminal, written in Go. It sends your message to Claude, runs the tools Claude asks for, and repeats until the work is done.
+
+## Install
+
+You need Go 1.25.5 or later and macOS or Linux.
+
+```sh
+go install .     # puts jumper in $(go env GOPATH)/bin, which must be on your PATH
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+```
+
+To build it in this folder instead, run `go build -o jumper .` and start it with `./jumper`.
+
+## Use
+
+Run it from the project you want to work on:
+
+```sh
+jumper                          # interactive
+jumper -p "explain this repo"   # one prompt, then exit
+git diff | jumper               # piped input is the prompt (not combined with -p)
+jumper -continue                # resume the latest session in this directory
+jumper -resume <id>             # resume a session by id, in its own directory
+```
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `-model` | `claude-opus-5-6` | Model id. A resumed session keeps its own unless you set this |
+| `-effort` | `medium` | `low`, `medium`, `high`, `xhigh` or `max` |
+| `-max-steps` | 100 | Model requests allowed for each message |
+| `-max-tokens` | 128000 | Output limit for each response |
+| `-yes` | off | Run every tool without asking |
+
+In a session:
+
+| Input | Effect |
+| --- | --- |
+| `/new` | Start a new conversation |
+| `/usage` | Show tokens used since launch |
+| `/help` | List the commands |
+| `/exit` | Quit. The session is already saved |
+| Ctrl-C | Stop the current turn, or quit at the prompt |
+
+Answers go to standard output; tool activity and questions go to standard error, so `jumper -p "..." > answer.txt` saves only what Claude says.
+
+If the directory has an `AGENTS.md` (or else a `CLAUDE.md`), it is added to the system prompt when a session starts.
+
+Sessions are saved in `~/.jumper/sessions`, readable only by you. They hold the full conversation, including the content of files that Claude read. Delete a file there to delete that session.
+
+## Permissions
+
+| Tool | Asks first? |
+| --- | --- |
+| `read_file`, `glob`, `grep` | Only outside the working directory |
+| `write_file`, `edit_file` | Yes. "Always" covers the working directory for this run |
+| `bash` | Yes. "Always" covers that exact command for this run |
+
+When input does not come from a terminal, as in a pipe or a CI job, there is nobody to ask, so those calls are denied. `-p` in a terminal still asks. `-yes` allows everything.
+
+**This is not a sandbox.** An approved command can do whatever you can. Use `-yes` only in a container or VM. Files that Claude reads, including any secrets in the working directory, are sent to the API.
+
+`ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` are removed from the environment of commands.
+
+## Layout
+
+| Path | What it does |
+| --- | --- |
+| `main.go` | Flags, prompt, approval questions, system prompt |
+| `internal/agent` | The loop: streaming, tool calls, stop reasons |
+| `internal/tools` | The tools. To add one, write a `Tool` and list it in `All` |
+| `internal/session` | Saved conversations, in `~/.jumper/sessions` |
+
+Things to keep when changing the loop:
+
+- **History is append-only.** The API ties thinking blocks to everything before them, so messages are stored and resent byte for byte. Removing messages from the end is fine.
+- **Every tool call gets a result** in the next message, also when it was denied, interrupted or invalid.
+- **Tool input is untrusted.** It is streamed without validation by the API, so each `Plan` checks it before anything runs.
+
+Two beta API features are on: a refused request is retried on another model (`Fallbacks`), and old context is summarized on the server when the conversation gets long (`ContextManagement`).
+
+Claude Opus 5.6, the default model, requires 30-day data retention.
+
+## Test
+
+```sh
+go test -race ./...
+```
+
+The tests use a fake API server, so they cost nothing.
