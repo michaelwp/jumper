@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +15,9 @@ import (
 	"time"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
+
+	"jumper/internal/agent"
+	"jumper/internal/tools"
 )
 
 // isolate gives the test its own home and working directory and an API that
@@ -201,5 +205,42 @@ func TestExplain(t *testing.T) {
 	}
 	if explain(nil) != nil {
 		t.Error("made up an error")
+	}
+}
+
+func TestYesSkipsQuestions(t *testing.T) {
+	isolate(t)
+	for _, yes := range []bool{false, true} {
+		a, err := newApp(options{yes: yes}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := agent.Deny // there is nobody to ask
+		if yes {
+			want = agent.Allow
+		}
+		if got := a.agent.Approve(context.Background(), &tools.Call{Ask: true}); got != want || a.asks == yes {
+			t.Errorf("-yes=%v: decision %v, asks %v", yes, got, a.asks)
+		}
+	}
+}
+
+func TestHasProfile(t *testing.T) {
+	isolate(t)
+	if hasProfile() {
+		t.Error("found a sign-in in an empty home")
+	}
+	dir := filepath.Join(os.Getenv("HOME"), ".config", "anthropic", "credentials")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if hasProfile() {
+		t.Error("an empty folder is not a sign-in")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "default.json"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !hasProfile() {
+		t.Error("missed the sign-in")
 	}
 }

@@ -1,14 +1,25 @@
-<img src="assets/flea.svg" alt="" width="96">
+<img src="assets/flea.svg" alt="The jumper logo: a jumping flea" width="96">
 
 # jumper
 
 A small coding agent for the terminal, written in Go. It sends your message to Claude, runs the tools Claude asks for, and repeats until the work is done.
+
+```
+                                       ▟██▙•
+                                       ╱╲╱╲
+     ██  ██ ██  ██   ██  ████   █████  ████
+     ██  ██ ██  ███ ███  ██ ██  ██     ██ ██
+     ██  ██ ██  ███████  ████   ████   ████
+  ██ ██  ██ ██  ██ █ ██  ██     ██     ██ ██
+   ███    ███   ██   ██  ██     █████  ██ ██
+```
 
 ## Install
 
 You need Go 1.25.5 or later and macOS or Linux.
 
 ```sh
+git clone https://github.com/michaelwp/jumper.git && cd jumper
 go install .     # puts jumper in $(go env GOPATH)/bin, which must be on your PATH
 ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
 ```
@@ -22,7 +33,7 @@ Run it from the project you want to work on:
 ```sh
 jumper                          # interactive
 jumper -p "explain this repo"   # one prompt, then exit
-git diff | jumper               # piped input is the prompt (not combined with -p)
+jumper < task.txt               # piped input is the prompt (ignored with -p)
 jumper -continue                # resume the latest session in this directory
 jumper -resume <id>             # resume a session by id, in its own directory
 ```
@@ -48,7 +59,7 @@ In a session:
 
 Answers go to standard output; tool activity and questions go to standard error, so `jumper -p "..." > answer.txt` saves only what Claude says.
 
-While Claude thinks or a tool runs, a small animation shows what is happening and for how long. It only appears in a terminal, and not when `NO_COLOR` is set.
+An interactive start shows a short welcome screen, with a flea that hops along the name. While Claude thinks or a tool runs, a smaller flea shows what is happening and for how long. These animations only appear in a terminal, and not when `NO_COLOR` is set.
 
 If the directory has an `AGENTS.md` (or else a `CLAUDE.md`), it is added to the system prompt when a session starts.
 
@@ -104,6 +115,10 @@ make cover   # test coverage for each package
 
 Linting needs [golangci-lint](https://golangci-lint.run) version 2 (`brew install golangci-lint`); its settings are in `.golangci.yml`.
 
-The commit hook, `.githooks/pre-commit`, lints and tests the staged files and stops the commit if either fails. It skips commits that change no Go code. `git commit --no-verify` goes around it.
+The commit hook, `.githooks/pre-commit`, lints and tests the staged files and stops the commit if either fails. It skips commits that change no Go code, lint settings or hooks. `git commit --no-verify` goes around it.
 
-The tests use a fake API server, so they cost nothing.
+The tests sit next to the code they cover. They use a fake API server and temporary folders, so they cost nothing and leave your sessions alone.
+
+## License
+
+[MIT](LICENSE)

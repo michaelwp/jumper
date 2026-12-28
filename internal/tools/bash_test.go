@@ -23,6 +23,7 @@ func TestBash(t *testing.T) {
 }
 
 func TestBashStopsWholeGroup(t *testing.T) {
+	t.Parallel()
 	e, call := setup(t)
 	start := time.Now()
 	_, err := call("bash", m{"command": "(sleep 3; touch late) & sleep 30", "timeout_seconds": 1})
@@ -37,4 +38,22 @@ func TestBashStopsWholeGroup(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(e.Root, "late")); err == nil {
 		t.Fatal("a background child outlived the command")
 	}
+}
+
+func TestBashDoesNotWaitForBackgroundOutput(t *testing.T) {
+	t.Parallel()
+	_, call := setup(t)
+	start := time.Now()
+	out, err := call("bash", m{"command": "sleep 30 & echo started"}) // sleep keeps the output open
+	if err != nil || out != "started\n" || time.Since(start) > 10*time.Second {
+		t.Errorf("%q %v after %s", out, err, time.Since(start))
+	}
+}
+
+func TestBashChecksInput(t *testing.T) {
+	_, call := setup(t)
+	_, err := call("bash", m{"command": " \n"})
+	wantErr(t, err, "empty")
+	_, err = call("bash", m{"command": "true", "timeout_seconds": 601})
+	wantErr(t, err, "between 1 and 600")
 }

@@ -19,6 +19,9 @@ import (
 	"jumper/internal/tools"
 )
 
+// cutOff is a stop value for a response that breaks off without an ending.
+const cutOff = "cut off"
+
 type reply struct {
 	stop   string
 	blocks []map[string]any
@@ -49,6 +52,8 @@ type fixture struct {
 	requests []request
 	bodies   []string
 	asked    []string
+	// iterations, if set, is reported as the usage of each attempt.
+	iterations []map[string]any
 }
 
 func setup(t *testing.T, decision Decision, replies ...reply) *fixture {
@@ -68,7 +73,7 @@ func setup(t *testing.T, decision Decision, replies ...reply) *fixture {
 			return
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
-		stream(w, replies[len(f.requests)-1])
+		stream(w, replies[len(f.requests)-1], f.iterations)
 	}))
 	t.Cleanup(srv.Close)
 	env, err := tools.NewEnv(t.TempDir())
@@ -91,7 +96,7 @@ func setup(t *testing.T, decision Decision, replies ...reply) *fixture {
 	return f
 }
 
-func stream(w io.Writer, r reply) {
+func stream(w io.Writer, r reply, iterations []map[string]any) {
 	send := func(v map[string]any) {
 		b, _ := json.Marshal(v)
 		fmt.Fprintf(w, "event: %s\ndata: %s\n\n", v["type"], b)
@@ -124,7 +129,14 @@ func stream(w io.Writer, r reply) {
 		}
 		send(map[string]any{"type": "content_block_stop", "index": i})
 	}
-	send(map[string]any{"type": "message_delta", "delta": map[string]any{"stop_reason": r.stop}, "usage": map[string]any{"output_tokens": 5}})
+	if r.stop == cutOff {
+		return
+	}
+	usage := map[string]any{"output_tokens": 5}
+	if iterations != nil {
+		usage["iterations"] = iterations
+	}
+	send(map[string]any{"type": "message_delta", "delta": map[string]any{"stop_reason": r.stop}, "usage": usage})
 	send(map[string]any{"type": "message_stop"})
 }
 

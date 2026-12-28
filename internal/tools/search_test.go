@@ -75,3 +75,26 @@ func TestGrepLimits(t *testing.T) {
 	_, err = call("grep", m{"pattern": "("})
 	wantErr(t, err, "missing closing")
 }
+
+func TestGlobRegexp(t *testing.T) {
+	for _, c := range []struct {
+		pattern, path string
+		want          bool
+	}{
+		{"a?.go", "x/ab.go", true}, {"a?.go", "a/.go", false},
+		{"./src/*.go", "src/a.go", true}, {"src/*.go", "src/sub/a.go", false},
+		{"src/**", "src/sub/a.go", true}, {"**/x/*.go", "x/a.go", true},
+		{"a.go", "abgo", false}, {"é*(1).txt", "été(1).txt", true},
+	} {
+		re, err := globRegexp(c.pattern)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if re.MatchString(c.path) != c.want {
+			t.Errorf("%s on %s: got %v", c.pattern, c.path, !c.want)
+		}
+	}
+	if _, err := globRegexp(""); err == nil {
+		t.Error("accepted an empty pattern")
+	}
+}

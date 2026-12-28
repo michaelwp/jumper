@@ -98,3 +98,12 @@ func TestApprove(t *testing.T) {
 		t.Error("allowed with nobody to ask")
 	}
 }
+
+func TestQuestionEndsWhenInterrupted(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	u := &ui{lines: make(chan string), out: &bytes.Buffer{}}
+	if u.approve(ctx, &tools.Call{}) != agent.Deny {
+		t.Error("allowed after an interrupt")
+	}
+}

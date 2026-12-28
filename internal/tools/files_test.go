@@ -1,6 +1,8 @@
 package tools
 
 import (
+	"context"
+	"encoding/json"
 	"os"
 	"strings"
 	"testing"
@@ -63,5 +65,41 @@ func TestReadErrors(t *testing.T) {
 	} {
 		_, err := call("read_file", in)
 		wantErr(t, err, part)
+	}
+}
+
+func TestEditErrors(t *testing.T) {
+	e, call := setup(t)
+	put(t, e, "a", "text")
+	if _, err := call("read_file", m{"path": "a"}); err != nil {
+		t.Fatal(err)
+	}
+	for part, in := range map[string]m{
+		"must not be empty": {"path": "a", "old_text": "", "new_text": "x"},
+		"are the same":      {"path": "a", "old_text": "text", "new_text": "text"},
+		"was not found":     {"path": "a", "old_text": "gone", "new_text": "x"},
+		"no such file":      {"path": "b", "old_text": "x", "new_text": "y"},
+	} {
+		_, err := call("edit_file", in)
+		wantErr(t, err, part)
+	}
+}
+
+// The user may take a while to approve, and the file can change meanwhile.
+func TestEditChecksAgainAfterApproval(t *testing.T) {
+	e, call := setup(t)
+	p := put(t, e, "a", "text")
+	if _, err := call("read_file", m{"path": "a"}); err != nil {
+		t.Fatal(err)
+	}
+	c, err := e.editFile().Plan(json.RawMessage(`{"path":"a","old_text":"text","new_text":"new"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, e, "a", "text, changed by someone")
+	_, err = c.Run(context.Background())
+	wantErr(t, err, "changed since")
+	if b, _ := os.ReadFile(p); string(b) != "text, changed by someone" {
+		t.Errorf("overwrote %q", b)
 	}
 }
