@@ -86,7 +86,8 @@ func setup(t *testing.T, decision Decision, replies ...reply) *fixture {
 		Tools:     env.All(),
 		Effort:    "medium",
 		MaxTokens: 1000, MaxSteps: 5,
-		Out: &f.out, Status: &f.status,
+		Out:     &f.out,
+		Notify:  func(kind Note, text string) { fmt.Fprintln(&f.status, kind, text) },
 		Session: session.New(env.Root, "claude-opus-5-6", "sys", nil),
 		Approve: func(_ context.Context, c *tools.Call) Decision {
 			f.asked = append(f.asked, c.Summary)

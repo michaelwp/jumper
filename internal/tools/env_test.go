@@ -36,3 +36,24 @@ func TestPathsOutsideRootNeedApproval(t *testing.T) {
 	_, err = e.writeFile().Plan(raw)
 	wantErr(t, err, "dangling")
 }
+
+func TestSomeFilesNeedApprovalEachTime(t *testing.T) {
+	e, _ := setup(t)
+	if err := e.Protect(filepath.Join(e.Root, ".jumper")); err != nil {
+		t.Fatal(err)
+	}
+	for path, free := range map[string]bool{
+		"a.go": true, ".github/x.yml": true, "sub/new/a.go": true, ".gitignore": true,
+		".git/hooks/pre-commit": false, "sub/.git/config": false, ".GIT/config": false,
+		".jumper/settings.json": false, ".jumper/new/x": false,
+	} {
+		raw, _ := json.Marshal(m{"path": path, "content": "x"})
+		c, err := e.writeFile().Plan(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !c.Ask || (c.AlwaysKey == EditsKey) != free {
+			t.Errorf("%s: key %q", path, c.AlwaysKey)
+		}
+	}
+}

@@ -44,7 +44,7 @@ func (e *Env) readFile() Tool {
 			}
 			return &Call{
 				Summary: "read " + e.display(path), Detail: outsideNote(inside),
-				ReadOnly: true, Ask: !inside,
+				Kind: Read, Ask: !inside,
 				Run: func(context.Context) (string, error) {
 					return e.read(path, max(in.Offset, 1), in.Limit)
 				},

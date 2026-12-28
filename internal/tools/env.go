@@ -14,6 +14,8 @@ import (
 type Env struct {
 	Root string // absolute, symlink-free working directory
 
+	protected os.FileInfo // see Protect
+
 	mu   sync.Mutex
 	seen map[string][32]byte // content hash of each file when last read or written
 }
@@ -89,4 +91,31 @@ func (e *Env) checkFresh(path string, content []byte) error {
 		return errors.New("this file changed since you last read it; read it again first")
 	}
 	return nil
+}
+
+// Protect makes every change below dir need its own approval. The directory is
+// created if needed.
+func (e *Env) Protect(dir string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	info, err := os.Stat(dir)
+	e.protected = info
+	return err
+}
+
+// isProtected compares directories and not their names, which can be spelled
+// in more than one way.
+func (e *Env) isProtected(path string) bool {
+	for e.protected != nil {
+		if info, err := os.Stat(path); err == nil && os.SameFile(info, e.protected) {
+			return true
+		}
+		parent := filepath.Dir(path)
+		if parent == path {
+			return false
+		}
+		path = parent
+	}
+	return false
 }

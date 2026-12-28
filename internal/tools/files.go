@@ -31,11 +31,23 @@ func readRegular(path string) ([]byte, os.FileInfo, error) {
 	return b, info, err
 }
 
-func changeKey(inside bool) string {
-	if inside {
-		return "file changes in the working directory"
+// EditsKey is the AlwaysKey of changes to files in the working directory.
+const EditsKey = "file changes in the working directory"
+
+// changeKey returns the AlwaysKey for a change to path. Some files in the
+// working directory still need a question each time, because changing them can
+// run programs later or loosen the rules: git's own and the protected ones.
+func (e *Env) changeKey(path string, inside bool) string {
+	rel, err := filepath.Rel(e.Root, path)
+	if !inside || err != nil || e.isProtected(path) {
+		return ""
 	}
-	return ""
+	for _, part := range strings.Split(rel, string(filepath.Separator)) {
+		if strings.EqualFold(part, ".git") { // some file systems ignore case
+			return ""
+		}
+	}
+	return EditsKey
 }
 
 // listFiles returns the files under dir, relative to it. In a git repository,

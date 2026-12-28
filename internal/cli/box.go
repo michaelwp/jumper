@@ -21,8 +21,6 @@ const (
 	boxRows    = 14
 	keepLines  = 1000 // finished lines kept for drawing again after a resize
 	tabWidth   = 4
-	reset      = "\x1b[0m"
-	frameColor = "36"
 )
 
 // box is a console that draws a frame around the whole session.
@@ -254,7 +252,11 @@ func (b *box) prompt() (string, bool) {
 		if len(b.queue) > 0 {
 			text := b.queue[0]
 			b.queue = b.queue[1:]
-			b.print("\n" + b.style().paint("1;36", "> ") + strings.ReplaceAll(text, "\n", "\n  ") + "\n\n")
+			s, lines := b.style(), strings.Split(text, "\n")
+			for i, l := range lines {
+				lines[i] = s.paint(colorUser, l)
+			}
+			b.print("\n" + s.paint(colorUser, "> ") + strings.Join(lines, "\n  ") + "\n\n")
 			b.mu.Unlock()
 			return text, true
 		}
@@ -265,7 +267,7 @@ func (b *box) prompt() (string, bool) {
 
 func (b *box) approve(ctx context.Context, call *tools.Call) agent.Decision {
 	b.mu.Lock()
-	b.print(colorDetail(b.style(), call.Detail) + "  " + b.style().paint("1", question(call)) + "\n")
+	b.print(b.style().detail(call) + "  " + b.style().question(call) + "\n")
 	// The question gets an empty input, so that nothing typed earlier can
 	// answer it.
 	b.draft, b.input = b.input, editor{}
@@ -294,7 +296,7 @@ func (b *box) approve(ctx context.Context, call *tools.Call) agent.Decision {
 		b.reply = ""
 		d, ok := decision(call, reply)
 		if ok {
-			b.print("  " + map[agent.Decision]string{agent.Allow: "yes", agent.Deny: "no", agent.AllowAlways: "always"}[d] + "\n")
+			b.print("  " + b.style().decision(d) + "\n")
 		}
 		b.mu.Unlock()
 		if ctx.Err() != nil || quit {
@@ -309,7 +311,7 @@ func (b *box) approve(ctx context.Context, call *tools.Call) agent.Decision {
 func (b *box) preview(call *tools.Call) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.print(shortDetail(b.style(), call.Detail))
+	b.print(b.style().preview(call))
 }
 
 func (b *box) working(label string) {
@@ -321,11 +323,11 @@ func (b *box) working(label string) {
 	}
 }
 
-func (b *box) welcome(signedIn, asks bool) {
+func (b *box) welcome(signedIn bool, confirm string) {
 	b.mu.Lock()
 	s := b.style()
 	b.mu.Unlock()
-	welcome(b, s, signedIn, asks, func(lines []string) {
+	welcome(b, s, signedIn, confirm, func(lines []string) {
 		b.mu.Lock()
 		b.art = lines
 		if lines != nil { // otherwise the finished banner is printed right away
@@ -354,7 +356,9 @@ func (b *box) interruptible() (context.Context, context.CancelFunc) {
 	}
 }
 
-func (b *box) status() io.Writer { return b }
+func (b *box) colorAnswers() bool { return b.answerTo == nil }
+func (b *box) status() io.Writer  { return b }
+func (b *box) colors() screen     { return screen{color: true} }
 
 func (b *box) answers() io.Writer {
 	if b.answerTo != nil {
@@ -402,17 +406,17 @@ func (b *box) print(s string) {
 
 func (b *box) top() string {
 	title := " jumper "
-	return "\x1b[" + frameColor + "m╭─" + title + strings.Repeat("─", max(b.columns-3-len(title), 0)) + "╮" + reset
+	return "\x1b[" + colorFrame + "m╭─" + title + strings.Repeat("─", max(b.columns-3-len(title), 0)) + "╮" + reset
 }
 
 func (b *box) rule(left, right string) string {
-	return "\x1b[" + frameColor + "m" + left + strings.Repeat("─", max(b.columns-2, 0)) + right + reset
+	return "\x1b[" + colorFrame + "m" + left + strings.Repeat("─", max(b.columns-2, 0)) + right + reset
 }
 
 // side puts a row between the borders. The right one is placed by column, so
 // it stays straight even if a terminal disagrees about the width of a character.
 func (b *box) side(row string) string {
-	edge := "\x1b[" + frameColor + "m│" + reset
+	edge := "\x1b[" + colorFrame + "m│" + reset
 	return edge + " " + row + reset + fmt.Sprintf("\x1b[%dG", b.columns) + edge
 }
 
@@ -454,20 +458,20 @@ func (b *box) live() (rows []string, row, column int) {
 	}
 	if b.opened {
 		if b.label != "" {
-			add(s.paint("33", truncate(statusLine(b.hop, b.label, time.Since(b.since), b.inner()), b.inner())))
+			add(s.paint(colorFlea, truncate(statusLine(b.hop, b.label, time.Since(b.since), b.inner()), b.inner())))
 		}
 		rows = append(rows, b.rule("├", "┤"))
 		for i, q := range b.queue {
 			if i == 2 {
-				add(s.paint("2", fmt.Sprintf("  ... %d more waiting", len(b.queue)-i)))
+				add(s.paint(colorQuiet, fmt.Sprintf("  ... %d more waiting", len(b.queue)-i)))
 				break
 			}
 			first, _, _ := strings.Cut(q, "\n")
-			add(s.paint("2", truncate("waiting: "+first, b.inner())))
+			add(s.paint(colorQuiet, truncate("waiting: "+first, b.inner())))
 		}
-		mark := "> "
+		mark, markColor := "> ", colorUser
 		if b.asking {
-			mark = "? "
+			mark, markColor = "? ", colorWarning
 		}
 		text, at, col := b.input.layout(b.inner() - len(mark))
 		// Show the part of a long message around the cursor.
@@ -478,7 +482,7 @@ func (b *box) live() (rows []string, row, column int) {
 				row, column = len(rows), 2+len(mark)+col
 			}
 			if i == 0 {
-				add(s.paint("1;36", mark) + text[i])
+				add(s.paint(markColor, mark) + text[i])
 			} else {
 				add("  " + text[i])
 			}

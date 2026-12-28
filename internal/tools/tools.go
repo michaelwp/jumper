@@ -18,12 +18,21 @@ type Tool struct {
 	Plan func(raw json.RawMessage) (*Call, error)
 }
 
+// Kind says what a call can do. The zero value is the one to be most careful with.
+type Kind int
+
+const (
+	Command Kind = iota // runs a program
+	Change              // changes a file
+	Read                // changes nothing, so it can run together with other reads
+)
+
 // Call is a validated tool call, ready to be approved and run.
 type Call struct {
-	Summary  string // one line, always shown
-	Detail   string // shown when asking for approval
-	ReadOnly bool   // safe to run in parallel with other read-only calls
-	Ask      bool   // needs the user's approval
+	Summary string // one line, always shown
+	Detail  string // shown when asking for approval
+	Kind    Kind
+	Ask     bool // needs the user's approval
 	// AlwaysKey identifies what "always allow" would cover. Empty means the
 	// call must be approved individually every time.
 	AlwaysKey string

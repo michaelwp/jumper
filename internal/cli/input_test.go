@@ -87,20 +87,3 @@ func TestWrap(t *testing.T) {
 		}
 	}
 }
-
-func TestChangesAreColored(t *testing.T) {
-	s := screen{color: true}
-	in := "  same\n- old\n+ new\n! careful\n"
-	if got := colorDetail(s, in); got != "  same\n\x1b[31m- old\x1b[0m\n\x1b[32m+ new\x1b[0m\n\x1b[1;33m! careful\x1b[0m\n" {
-		t.Errorf("%q", got)
-	}
-	if got := colorDetail(screen{}, in); got != in {
-		t.Errorf("without color: %q", got)
-	}
-	if got := shortDetail(screen{}, strings.Repeat("+ x\n", 25)); strings.Count(got, "+ x\n") != 20 || !strings.HasSuffix(got, "... 5 more lines\n") {
-		t.Errorf("%q", got)
-	}
-	if got := shortDetail(screen{}, strings.Repeat("+ x\n", 20)); strings.Contains(got, "more") {
-		t.Errorf("%q", got)
-	}
-}

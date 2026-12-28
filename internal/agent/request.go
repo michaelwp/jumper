@@ -73,7 +73,7 @@ func (a *Agent) request(ctx context.Context) (*anthropic.BetaMessage, error) {
 				a.working("Preparing the next step")
 			case "fallback":
 				endLine()
-				a.notice("a fallback model (%s) is answering", msg.Model)
+				a.notice(NoteInfo, "a fallback model (%s) is answering", msg.Model)
 			case "compaction":
 				endLine()
 				a.working("Summarizing earlier context")
@@ -90,7 +90,7 @@ func (a *Agent) request(ctx context.Context) (*anthropic.BetaMessage, error) {
 				continue // the block was cut off
 			}
 			if b := msg.Content[event.Index]; b.Type == "thinking" && strings.TrimSpace(b.Thinking) != "" {
-				a.notice("%s", strings.TrimSpace(b.Thinking))
+				a.notice(NoteProgress, "%s", strings.TrimSpace(b.Thinking))
 			}
 		case "message_stop":
 			done = true

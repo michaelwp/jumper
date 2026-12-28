@@ -72,9 +72,10 @@ func (e *Env) editFile() Tool {
 			}
 			return &Call{
 				Summary:   summary,
+				Kind:      Change,
 				Detail:    outsideNote(inside) + diff(in.OldText, in.NewText),
 				Ask:       true,
-				AlwaysKey: changeKey(inside),
+				AlwaysKey: e.changeKey(path, inside),
 				Run: func(context.Context) (string, error) {
 					updated, mode, err := apply()
 					if err != nil {

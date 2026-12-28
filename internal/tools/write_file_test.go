@@ -47,7 +47,7 @@ func TestApprovalShowsTheChange(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !got.Ask || got.ReadOnly || got.Detail != c.want {
+		if !got.Ask || got.Kind == Read || got.Detail != c.want {
 			t.Errorf("%s: %+v, want detail %q", c.tool.Name, got, c.want)
 		}
 	}

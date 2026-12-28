@@ -54,6 +54,7 @@ func (e *Env) bash() Tool {
 			}
 			return &Call{
 				Summary:   "$ " + first,
+				Kind:      Command,
 				Detail:    detail,
 				Ask:       true,
 				AlwaysKey: "this exact command: " + in.Command,

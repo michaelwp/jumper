@@ -40,17 +40,29 @@ jumper -resume <id>             # resume a session by id, in its own directory
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
+| `-confirm` | `ask` | When to ask first. See [Permissions](#permissions) |
+| `-yes` | off | The same as `-confirm never` |
 | `-model` | `claude-opus-5-6` | Model id. A resumed session keeps its own unless you set this |
 | `-effort` | `medium` | `low`, `medium`, `high`, `xhigh` or `max` |
 | `-max-steps` | 100 | Model requests allowed for each message |
 | `-max-tokens` | 128000 | Output limit for each response |
-| `-yes` | off | Run every tool without asking |
+
+Flags are for one run. To change a setting for good, use `/set` in a session:
+
+```
+/set                  show the settings
+/set confirm edits    change one, now and for the next runs
+/set confirm default  go back to the default
+```
+
+The settings are `confirm`, `model`, `effort`, `max-steps` and `max-tokens`. They are saved in `~/.jumper/settings.json`. A flag goes before a saved setting.
 
 In a session:
 
 | Input | Effect |
 | --- | --- |
 | `/new` | Start a new conversation |
+| `/set` | Show, change and save settings |
 | `/usage` | Show tokens used since launch |
 | `/welcome` | Show the welcome screen again |
 | `/help` | List the commands |
@@ -60,7 +72,18 @@ In a session:
 | Alt-Enter | Start a new line in the message |
 | Ctrl-L | Draw the screen again |
 
-The whole session is drawn inside a frame, with your message at the bottom. You can type while Claude works: Enter puts the message in line for the next turn. Before a change is made it is shown with removed lines in red and new lines in green.
+The whole session is drawn inside a frame, with your message at the bottom. You can type while Claude works: Enter puts the message in line for the next turn. Each kind of text has its own color, taken from your terminal's theme:
+
+| Color | Text |
+| --- | --- |
+| Bold cyan | Your messages |
+| Plain | Claude's answers, with code in cyan and headings in bold |
+| Blue | Reading and searching files |
+| Magenta | Changing files. Below it, removed lines are red and new lines green |
+| Yellow | Commands |
+| Black on yellow | Questions |
+| Red | Errors |
+| Dim | Progress and messages from jumper itself |
 
 Answers go to standard output; tool activity and questions go to standard error, so `jumper -p "..." > answer.txt` saves only what Claude says.
 
@@ -77,12 +100,22 @@ Sessions are saved in `~/.jumper/sessions`, readable only by you. They hold the 
 | Tool | Asks first? |
 | --- | --- |
 | `read_file`, `glob`, `grep` | Only outside the working directory |
-| `write_file`, `edit_file` | Yes. "Always" covers the working directory for this run |
+| `write_file`, `edit_file` | Yes, unless `confirm` is `edits`. "Always" covers the working directory for this run |
 | `bash` | Yes. "Always" covers that exact command for this run |
 
-When input does not come from a terminal, as in a pipe or a CI job, there is nobody to ask, so those calls are denied. `-p` in a terminal still asks. `-yes` allows everything.
+When input does not come from a terminal, as in a pipe or a CI job, there is nobody to ask, so those calls are denied. `-p` in a terminal still asks.
 
-**This is not a sandbox.** An approved command can do whatever you can. Use `-yes` only in a container or VM. Files that Claude reads, including any secrets in the working directory, are sent to the API.
+The `confirm` setting changes when jumper asks:
+
+| Value | Effect |
+| --- | --- |
+| `ask` | As in the table above. This is the default |
+| `edits` | Files in the working directory are changed without a question. Commands still ask |
+| `never` | Nothing asks, also in pipes and CI jobs |
+
+With `edits`, and after "always", changes inside a `.git` folder or to jumper's own files still ask each time, because they can run programs later or change these rules. Settings are never read from the project you work on.
+
+**This is not a sandbox.** An approved command can do whatever you can. Use `never` only in a container or VM. Files that Claude reads, including any secrets in the working directory, are sent to the API.
 
 `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` are removed from the environment of commands.
 
@@ -95,9 +128,10 @@ When input does not come from a terminal, as in a pipe or a CI job, there is nob
 | `internal/agent` | The loop between Claude and the tools |
 | `internal/tools` | One file per tool, plus the path checks and output limits they share |
 | `internal/session` | Saved conversations |
+| `internal/settings` | Saved settings |
 | `internal/term` | Terminal helpers, such as making control characters visible |
 
-In `internal/cli`, `console.go` chooses between the two ways to talk to the user: `box.go` draws the frame, with `keys.go`, `editor.go` and `wrap.go` for typing and line breaks, and `plain.go` only writes lines.
+In `internal/cli`, `console.go` chooses between the two ways to talk to the user: `box.go` draws the frame, with `keys.go`, `editor.go` and `wrap.go` for typing and line breaks, and `colors.go` has all the colors; `plain.go` only writes lines.
 
 In `internal/agent`, `agent.go` has the loop and stop reasons, `request.go` builds and streams one API request, `toolcalls.go` approves and runs tools, and `history.go` keeps the messages.
 

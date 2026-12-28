@@ -52,7 +52,7 @@ func (e *Env) grep() Tool {
 			}
 			return &Call{
 				Summary: fmt.Sprintf("grep %q in %s", in.Pattern, e.display(path)), Detail: outsideNote(inside),
-				ReadOnly: true, Ask: !inside,
+				Kind: Read, Ask: !inside,
 				Run: func(ctx context.Context) (string, error) {
 					info, err := os.Stat(path)
 					if err != nil {

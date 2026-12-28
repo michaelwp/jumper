@@ -36,7 +36,7 @@ func (e *Env) glob() Tool {
 			}
 			return &Call{
 				Summary: fmt.Sprintf("glob %s in %s", in.Pattern, e.display(dir)), Detail: outsideNote(inside),
-				ReadOnly: true, Ask: !inside,
+				Kind: Read, Ask: !inside,
 				Run: func(ctx context.Context) (string, error) {
 					files, err := listFiles(ctx, dir)
 					if err != nil {

@@ -5,6 +5,8 @@ import (
 	"io"
 	"strings"
 	"time"
+
+	"jumper/internal/settings"
 )
 
 // letters spell the name in the banner. Rows of one letter are equally wide.
@@ -32,22 +34,24 @@ const (
 	minRows    = bannerRows + 5 // with the frame and the input
 )
 
-// screen says what the terminal can show.
-type screen struct {
-	columns, rows int // 0 when the output is not a terminal
-	color         bool
+// confirmText explains the values of the confirm setting.
+var confirmText = map[string]string{
+	settings.ConfirmAsk:   "I ask before I change files or run commands.",
+	settings.ConfirmEdits: "I change files in this folder without asking, but ask before I run commands.",
+	settings.ConfirmNever: "Confirmation is off: I change files and run commands without asking.",
 }
 
-func (s screen) paint(code, text string) string {
-	if !s.color || text == "" {
-		return text
+// confirmLine is confirmText, in a color that warns when nothing is asked.
+func confirmLine(s screen, confirm string) string {
+	if confirm == settings.ConfirmNever {
+		return s.paint(colorWarning, confirmText[confirm])
 	}
-	return "\x1b[" + code + "m" + text + "\x1b[0m"
+	return confirmText[confirm]
 }
 
 // welcome writes the welcome screen to w. If play is set and there is room, it
 // first gets the pictures of an animation, one by one, and nil at the end.
-func welcome(w io.Writer, s screen, signedIn, asks bool, play func(lines []string)) {
+func welcome(w io.Writer, s screen, signedIn bool, confirm string, play func(lines []string)) {
 	fmt.Fprintln(w)
 	if s.columns < minColumns {
 		fmt.Fprintln(w, "  "+s.paint("1", "jumper"))
@@ -62,23 +66,20 @@ func welcome(w io.Writer, s screen, signedIn, asks bool, play func(lines []strin
 		fmt.Fprintf(w, "    %s  %s\n", s.paint("36", fmt.Sprintf("%-8s", name)), text)
 	}
 	fmt.Fprintf(w, "\n  %s\n\n", s.paint("1", "Welcome! Tell me what to build, fix or explain."))
-	fmt.Fprintln(w, "  Try one of these:")
+	fmt.Fprintln(w, "  "+s.paint(colorHeading, "Try one of these:"))
 	for _, p := range []string{"explain how this project fits together", "find a bug, and show me before you fix it", "write tests for the code I changed last"} {
-		fmt.Fprintf(w, "    %s %s\n", s.paint("33", ">"), p)
+		fmt.Fprintf(w, "    %s %s\n", s.paint(colorUser, ">"), p)
 	}
-	fmt.Fprintln(w, "\n  Look before you leap:")
-	if asks {
-		fmt.Fprintln(w, "    I ask before I change files or run commands.")
-	} else {
-		fmt.Fprintln(w, "    You started me with -yes, so I change files and run commands without asking.")
-	}
+	fmt.Fprintln(w, "\n  "+s.paint(colorHeading, "Look before you leap:"))
+	fmt.Fprintln(w, "    "+confirmLine(s, confirm))
 	fmt.Fprintln(w, "    What I read in this folder is sent to the Claude API.")
-	fmt.Fprintln(w, "\n  Handy to know:")
+	fmt.Fprintln(w, "\n  "+s.paint(colorHeading, "Handy to know:"))
 	tip("/help", "list the commands")
+	tip("/set", "change and save settings, such as when I ask")
 	tip("/welcome", "show this again")
 	tip("Ctrl-C", "stop what I am doing")
 	if !signedIn {
-		fmt.Fprintln(w, "\n  Not signed in yet? Quit, then run `ant auth login` or set ANTHROPIC_API_KEY.")
+		fmt.Fprintln(w, "\n  "+s.paint(colorWarning, "Not signed in yet? Quit, then run `ant auth login` or set ANTHROPIC_API_KEY."))
 	}
 	fmt.Fprintln(w)
 }
@@ -122,7 +123,7 @@ func banner(s screen, shown, target, left int) []string {
 	for row := range airRows {
 		line := ""
 		if part := row - (airRows - len(flea) - height); part >= 0 && part < len(flea) {
-			line = strings.Repeat(" ", x) + s.paint("33", strings.TrimRight(flea[part], " "))
+			line = strings.Repeat(" ", x) + s.paint(colorFlea, strings.TrimRight(flea[part], " "))
 		}
 		lines = append(lines, line)
 	}

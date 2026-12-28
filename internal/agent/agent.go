@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strings"
 	"sync"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
@@ -24,6 +23,18 @@ const (
 	AllowAlways
 )
 
+// Note is the kind of a message, so that each can look different.
+type Note int
+
+const (
+	NoteInfo     Note = iota
+	NoteProgress      // the model says what it is doing
+	NoteRead          // a tool that only reads
+	NoteChange        // a tool that changes a file
+	NoteCommand       // a command
+	NoteError
+)
+
 // Approver asks the user about one tool call. It returns Deny when ctx ends.
 type Approver func(ctx context.Context, call *tools.Call) Decision
 
@@ -33,9 +44,9 @@ type Agent struct {
 	Tools     []tools.Tool
 	Effort    string
 	MaxTokens int64
-	MaxSteps  int       // model requests allowed for one user message
-	Out       io.Writer // the model's answer
-	Status    io.Writer // tool activity and notices
+	MaxSteps  int                          // model requests allowed for one user message
+	Out       io.Writer                    // the model's answer
+	Notify    func(kind Note, text string) // tool activity and other messages
 	Approve   Approver
 	// Preview, if set, is shown the calls that run without a question because
 	// the user chose "always" before.
@@ -137,9 +148,9 @@ func (a *Agent) working(label string) {
 
 var noticeMu sync.Mutex
 
-func (a *Agent) notice(format string, args ...any) {
+// notice passes on one message. The text cannot hold control characters.
+func (a *Agent) notice(kind Note, format string, args ...any) {
 	noticeMu.Lock()
 	defer noticeMu.Unlock()
-	text := term.Clean(fmt.Sprintf(format, args...))
-	fmt.Fprintf(a.Status, "  · %s\n", strings.ReplaceAll(text, "\n", "\n    "))
+	a.Notify(kind, term.Clean(fmt.Sprintf(format, args...)))
 }

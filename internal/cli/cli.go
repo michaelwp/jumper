@@ -16,22 +16,34 @@ import (
 
 	"jumper/internal/agent"
 	"jumper/internal/session"
+	"jumper/internal/settings"
 	"jumper/internal/term"
 	"jumper/internal/tools"
 )
 
 // app is one run of the program.
 type app struct {
-	agent *agent.Agent
-	ui    console
-	root  string
-	asks  bool            // whether the user approves changes and commands
-	tools json.RawMessage // definitions, as sessions store them
+	agent  *agent.Agent
+	ui     console
+	answer *highlighter
+	root   string
+	home   string // where jumper keeps its own files
+	// confirm is when to ask before a call, one of the settings.Confirm values.
+	confirm string
+	tools   json.RawMessage // definitions, as sessions store them
 }
 
 // Run starts the program with the given command line arguments.
 func Run(args []string) error {
-	opts, err := parseOptions(args)
+	home, err := homeDir()
+	if err != nil {
+		return err
+	}
+	saved, err := settings.Load(settingsFile(home))
+	if err != nil {
+		return err
+	}
+	opts, err := parseOptions(args, saved)
 	if errors.Is(err, flag.ErrHelp) {
 		return nil
 	}
@@ -44,7 +56,7 @@ func Run(args []string) error {
 			return err
 		}
 	}
-	a, err := newApp(opts, newConsole(opts.prompt == "", terminal))
+	a, err := newApp(home, opts, newConsole(opts.prompt == "", terminal))
 	if err != nil {
 		return err
 	}
@@ -66,37 +78,41 @@ func readPrompt(r io.Reader) (string, error) {
 	return prompt, nil
 }
 
-func newApp(opts options, ui console) (*app, error) {
+// homeDir is where jumper keeps its own files. Settings are only read from
+// here, never from the project, which could otherwise turn confirmation off.
+func homeDir() (string, error) {
 	home, err := os.UserHomeDir()
-	if err != nil {
-		return nil, err
-	}
-	store := session.Store{Dir: filepath.Join(home, ".jumper", "sessions")}
+	return filepath.Join(home, ".jumper"), err
+}
+
+func settingsFile(home string) string { return filepath.Join(home, "settings.json") }
+
+func newApp(home string, opts options, ui console) (*app, error) {
+	store := session.Store{Dir: filepath.Join(home, "sessions")}
 	env, saved, err := openSession(store, opts)
 	if err != nil {
 		return nil, err
 	}
 
-	approve := ui.approve
-	if opts.yes {
-		approve = func(_ context.Context, call *tools.Call) agent.Decision {
-			ui.preview(call)
-			return agent.Allow
-		}
+	if err := env.Protect(home); err != nil {
+		return nil, err
 	}
-	a := &app{ui: ui, root: env.Root, asks: !opts.yes, agent: &agent.Agent{
-		Client: anthropic.NewClient(), Tools: env.All(), Effort: opts.effort,
-		MaxTokens: opts.maxTokens, MaxSteps: opts.maxSteps,
-		Out: ui.answers(), Status: ui.status(), Working: ui.working, Approve: approve, Preview: ui.preview, Save: store.Save,
+	answer := &highlighter{w: ui.answers(), color: ui.colorAnswers()}
+	notify := func(kind agent.Note, text string) { fmt.Fprint(ui.status(), ui.colors().note(kind, text)) }
+	a := &app{ui: ui, answer: answer, root: env.Root, home: home, confirm: opts.Confirm, agent: &agent.Agent{
+		Client: anthropic.NewClient(), Tools: env.All(), Effort: opts.Effort,
+		MaxTokens: opts.MaxTokens, MaxSteps: opts.MaxSteps,
+		Out: answer, Notify: notify, Working: ui.working, Preview: ui.preview, Save: store.Save,
 	}}
+	a.agent.Approve = a.approve
 	if a.tools, err = agent.ToolsJSON(a.agent.Tools); err != nil {
 		return nil, err
 	}
 
 	if saved == nil {
-		model := opts.model
+		model := opts.Model
 		if model == "" {
-			model = defaultModel
+			model = opts.defaultModel
 		}
 		return a, a.newSession(model)
 	}
@@ -106,8 +122,8 @@ func newApp(opts options, ui console) (*app, error) {
 		}
 		saved.Tools = a.tools
 	}
-	if opts.model != "" {
-		saved.Model = opts.model
+	if opts.Model != "" {
+		saved.Model = opts.Model
 	}
 	a.agent.Session = saved
 	return a, nil
@@ -145,10 +161,20 @@ func (a *app) newSession(model string) error {
 	return nil
 }
 
+// approve asks about a call, unless the settings say not to.
+func (a *app) approve(ctx context.Context, call *tools.Call) agent.Decision {
+	if a.confirm == settings.ConfirmNever || a.confirm == settings.ConfirmEdits && call.AlwaysKey == tools.EditsKey {
+		a.ui.preview(call)
+		return agent.Allow
+	}
+	return a.ui.approve(ctx, call)
+}
+
 // turn runs one message. Ctrl-C stops the turn; outside a turn it quits.
 func (a *app) turn(prompt string) error {
 	ctx, stop := a.ui.interruptible()
 	defer stop()
+	a.answer.restart()
 	err := a.agent.Turn(ctx, prompt)
 	if ctx.Err() != nil {
 		return errors.New("interrupted")

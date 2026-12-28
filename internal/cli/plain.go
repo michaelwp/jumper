@@ -17,17 +17,20 @@ import (
 // plain is a console that only writes lines. lines is nil when there is no
 // terminal to read from.
 type plain struct {
-	lines    <-chan string
-	out      io.Writer
-	answer   io.Writer
-	screen   screen
-	progress *progress // nil without animation
+	lines       <-chan string
+	out         io.Writer
+	answer      io.Writer
+	answerColor bool
+	screen      screen
+	progress    *progress // nil without animation
 }
 
 func (u *plain) open() error        { return nil }
 func (u *plain) close()             {}
 func (u *plain) answers() io.Writer { return u.answer }
+func (u *plain) colorAnswers() bool { return u.answerColor }
 func (u *plain) status() io.Writer  { return u.out }
+func (u *plain) colors() screen     { return u.screen }
 
 func (u *plain) working(label string) {
 	if u.progress != nil {
@@ -35,13 +38,15 @@ func (u *plain) working(label string) {
 	}
 }
 
-func (u *plain) welcome(signedIn, asks bool) { welcome(u.out, u.screen, signedIn, asks, nil) }
+func (u *plain) welcome(signedIn bool, confirm string) {
+	welcome(u.out, u.screen, signedIn, confirm, nil)
+}
 
 func (u *plain) interruptible() (context.Context, context.CancelFunc) {
 	return signal.NotifyContext(context.Background(), os.Interrupt)
 }
 
-func (u *plain) preview(call *tools.Call) { fmt.Fprint(u.out, shortDetail(u.screen, call.Detail)) }
+func (u *plain) preview(call *tools.Call) { fmt.Fprint(u.out, u.screen.preview(call)) }
 
 func readLines(r io.Reader) <-chan string {
 	ch := make(chan string, 4096)
@@ -64,7 +69,7 @@ func readLines(r io.Reader) <-chan string {
 // prompt returns the next message. Lines that arrive together, as in a paste,
 // make one message.
 func (u *plain) prompt() (string, bool) {
-	fmt.Fprint(u.out, "\n> ")
+	fmt.Fprint(u.out, "\n"+u.screen.paint(colorUser, "> "))
 	s, ok := <-u.lines
 	if !ok {
 		return "", false
@@ -97,9 +102,9 @@ func (u *plain) approve(ctx context.Context, call *tools.Call) agent.Decision {
 			drained = true
 		}
 	}
-	fmt.Fprint(u.out, colorDetail(u.screen, call.Detail))
+	fmt.Fprint(u.out, u.screen.detail(call))
 	for {
-		fmt.Fprintf(u.out, "  %s: ", question(call))
+		fmt.Fprintf(u.out, "  %s: ", u.screen.question(call))
 		select {
 		case <-ctx.Done():
 			return agent.Deny

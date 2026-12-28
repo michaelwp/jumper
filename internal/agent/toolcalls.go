@@ -12,6 +12,8 @@ import (
 	"jumper/internal/tools"
 )
 
+var kindNote = map[tools.Kind]Note{tools.Read: NoteRead, tools.Change: NoteChange, tools.Command: NoteCommand}
+
 type outcome struct {
 	text  string
 	isErr bool
@@ -33,25 +35,25 @@ func (a *Agent) runTools(ctx context.Context, uses []anthropic.BetaToolUseBlock)
 		}
 		// Planning can depend on earlier calls, such as an edit after a read.
 		call, err := a.plan(use.Name, raw)
-		if err != nil || !call.ReadOnly || call.Ask {
+		if err != nil || call.Kind != tools.Read || call.Ask {
 			wg.Wait()
 			if err != nil {
 				call, err = a.plan(use.Name, raw)
 			}
 		}
 		if err != nil {
-			a.notice("%s: %v", use.Name, err)
+			a.notice(NoteError, "%s: %v", use.Name, err)
 			outcomes[i] = outcome{err.Error(), true}
 			continue
 		}
-		a.notice("%s", call.Summary)
+		a.notice(kindNote[call.Kind], "%s", call.Summary)
 		ok := a.allowed(ctx, call)
 		if ctx.Err() != nil {
 			outcomes[i] = outcome{"Not run: interrupted by the user", true}
 			continue
 		}
 		if !ok {
-			a.notice("denied")
+			a.notice(NoteInfo, "denied")
 			outcomes[i] = outcome{"The user did not allow this call. Do not try to get the same effect another way; ask what they want instead.", true}
 			continue
 		}
@@ -59,13 +61,13 @@ func (a *Agent) runTools(ctx context.Context, uses []anthropic.BetaToolUseBlock)
 		run := func() {
 			text, err := call.Run(ctx)
 			if err != nil {
-				a.notice("%s failed: %s", use.Name, firstLine(err.Error()))
+				a.notice(NoteError, "%s failed: %s", use.Name, firstLine(err.Error()))
 				outcomes[i] = outcome{err.Error(), true}
 				return
 			}
 			outcomes[i] = outcome{text, false}
 		}
-		if call.ReadOnly {
+		if call.Kind == tools.Read {
 			wg.Go(run)
 		} else {
 			run()
@@ -113,3 +115,6 @@ func firstLine(s string) string {
 	s, _, _ = strings.Cut(s, "\n")
 	return s
 }
+
+// ForgetAlways takes back every "always" answer.
+func (a *Agent) ForgetAlways() { a.always = nil }

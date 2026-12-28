@@ -209,7 +209,7 @@ func TestBoxApprove(t *testing.T) {
 
 func TestBoxWelcome(t *testing.T) {
 	b := openBox(t, 80, 50)
-	b.welcome(true, true)
+	b.welcome(true, "ask")
 	b.term.checkFrame()
 	b.wait("▟██▙•")
 	b.wait("Welcome!")

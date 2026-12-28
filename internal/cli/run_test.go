@@ -17,6 +17,7 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2"
 
 	"jumper/internal/agent"
+	"jumper/internal/settings"
 	"jumper/internal/tools"
 )
 
@@ -127,11 +128,11 @@ func TestRunErrors(t *testing.T) {
 
 func TestResumeAfterToolsChanged(t *testing.T) {
 	isolate(t)
-	opts, err := parseOptions(nil)
+	opts, err := parseOptions(nil, settings.Settings{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := newApp(opts, newConsole(true, false))
+	a, err := newApp(testHome(t), opts, newConsole(true, false))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +143,7 @@ func TestResumeAfterToolsChanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	opts.cont = true
-	if a, err = newApp(opts, newConsole(true, false)); err != nil {
+	if a, err = newApp(testHome(t), opts, newConsole(true, false)); err != nil {
 		t.Fatal(err)
 	}
 	if got := string(a.agent.Session.Messages[0]); strings.Contains(got, "thinking") || !strings.Contains(got, `"a"`) {
@@ -152,11 +153,11 @@ func TestResumeAfterToolsChanged(t *testing.T) {
 
 func TestRepl(t *testing.T) {
 	isolate(t)
-	opts, err := parseOptions(nil)
+	opts, err := parseOptions(nil, settings.Settings{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := newApp(opts, newConsole(true, false))
+	a, err := newApp(testHome(t), opts, newConsole(true, false))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,20 +209,116 @@ func TestExplain(t *testing.T) {
 	}
 }
 
-func TestYesSkipsQuestions(t *testing.T) {
-	isolate(t)
-	for _, yes := range []bool{false, true} {
-		a, err := newApp(options{yes: yes}, newConsole(true, false))
+func testHome(t *testing.T) string {
+	t.Helper()
+	home, err := homeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return home
+}
+
+func TestConfirm(t *testing.T) {
+	edit := &tools.Call{Ask: true, AlwaysKey: tools.EditsKey}
+	command := &tools.Call{Ask: true, AlwaysKey: "this exact command: x"}
+	other := &tools.Call{Ask: true}
+	for _, c := range []struct {
+		args                 []string
+		saved                string
+		edit, command, other agent.Decision
+	}{
+		// Nobody can answer here, so a question means no.
+		{nil, "", agent.Deny, agent.Deny, agent.Deny},
+		{nil, "edits", agent.Allow, agent.Deny, agent.Deny},
+		{nil, "never", agent.Allow, agent.Allow, agent.Allow},
+		{[]string{"-yes"}, "ask", agent.Allow, agent.Allow, agent.Allow},
+		{[]string{"-confirm", "ask"}, "never", agent.Deny, agent.Deny, agent.Deny},
+	} {
+		isolate(t)
+		opts, err := parseOptions(c.args, settings.Settings{Confirm: c.saved})
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := agent.Deny // there is nobody to ask
-		if yes {
-			want = agent.Allow
+		a, err := newApp(testHome(t), opts, &plain{out: io.Discard, answer: io.Discard})
+		if err != nil {
+			t.Fatal(err)
 		}
-		if got := a.agent.Approve(context.Background(), &tools.Call{Ask: true}); got != want || a.asks == yes {
-			t.Errorf("-yes=%v: decision %v, asks %v", yes, got, a.asks)
+		for call, want := range map[*tools.Call]agent.Decision{edit: c.edit, command: c.command, other: c.other} {
+			if got := a.agent.Approve(context.Background(), call); got != want {
+				t.Errorf("%v, saved %q, %q: got %v", c.args, c.saved, call.AlwaysKey, got)
+			}
 		}
+	}
+}
+
+func TestSetCommand(t *testing.T) {
+	bodies := isolate(t)
+	opts, err := parseOptions([]string{"-effort", "low"}, settings.Settings{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	a, err := newApp(testHome(t), opts, &plain{out: &out, answer: &out})
+	if err != nil {
+		t.Fatal(err)
+	}
+	say := func(line string) string {
+		out.Reset()
+		if quit, err := a.command(line); quit || err != nil {
+			t.Fatal(quit, err)
+		}
+		return out.String()
+	}
+	if s := say("/set confirm edits"); a.confirm != "edits" || !strings.Contains(s, "saved") {
+		t.Errorf("confirm %s: %s", a.confirm, s)
+	}
+	say("/set model other-model")
+	if s := say("/set"); !strings.Contains(s, "edits") || !strings.Contains(s, "other-model") || !strings.Contains(s, "low") {
+		t.Errorf("%s", s)
+	}
+	for _, bad := range []string{"/set confirm", "/set confirm maybe", "/set nope 1", "/set a b c"} {
+		if s := say(bad); !strings.HasPrefix(s, "! ") {
+			t.Errorf("%s: %s", bad, s)
+		}
+	}
+
+	// The next run uses it. The flag was for the first run only.
+	saved, err := settings.Load(settingsFile(testHome(t)))
+	if err != nil || saved != (settings.Settings{Confirm: "edits", Model: "other-model"}) {
+		t.Errorf("saved %+v %v", saved, err)
+	}
+	if _, err := run(t, "", "-p", "x"); err != nil || !strings.Contains((*bodies)[0], `"model":"other-model"`) {
+		t.Errorf("the saved model was not used: %v", err)
+	}
+	if say("/set confirm default"); a.confirm != "ask" {
+		t.Errorf("confirm %s", a.confirm)
+	}
+}
+
+func TestSettingsInProjectAreIgnored(t *testing.T) {
+	isolate(t)
+	if err := os.MkdirAll(".jumper", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(".jumper/settings.json", []byte(`{"confirm":"broken"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(t, "", "-p", "x"); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestBrokenSettingsStopTheRun(t *testing.T) {
+	bodies := isolate(t)
+	home := testHome(t)
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(settingsFile(home), []byte(`{"confirm":"aks"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(t, "", "-p", "x"); err == nil || len(*bodies) != 0 {
+		t.Errorf("error %v, %d requests", err, len(*bodies))
 	}
 }
 

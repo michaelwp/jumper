@@ -6,31 +6,31 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"slices"
+
+	"jumper/internal/settings"
 )
 
-const defaultModel = "claude-opus-5-6"
-
 type options struct {
-	prompt    string
-	model     string // empty means the default, or the resumed session's
-	effort    string
-	maxTokens int64
-	maxSteps  int
-	yes       bool
-	cont      bool
-	resume    string
+	settings.Settings        // Model is empty unless -model was given
+	defaultModel      string // for new sessions
+	prompt            string
+	cont              bool
+	resume            string
 }
 
-func parseOptions(args []string) (options, error) {
-	var o options
+// parseOptions reads the command line. Flags go before the saved settings.
+func parseOptions(args []string, saved settings.Settings) (options, error) {
+	o := options{Settings: saved.WithDefaults()}
+	o.defaultModel, o.Model = o.Model, ""
+	var yes bool
 	fs := flag.NewFlagSet("jumper", flag.ContinueOnError)
 	fs.StringVar(&o.prompt, "p", "", "run one `prompt`, print the answer and exit")
-	fs.StringVar(&o.model, "model", "", "model `id` (default "+defaultModel+", or the resumed session's)")
-	fs.StringVar(&o.effort, "effort", "medium", "low, medium, high, xhigh or max")
-	fs.Int64Var(&o.maxTokens, "max-tokens", 128000, "output limit for each response")
-	fs.IntVar(&o.maxSteps, "max-steps", 100, "model requests allowed for each message")
-	fs.BoolVar(&o.yes, "yes", false, "run every tool without asking (only in a sandbox)")
+	fs.StringVar(&o.Model, "model", "", "model `id` (default "+o.defaultModel+", or the resumed session's)")
+	fs.StringVar(&o.Effort, "effort", o.Effort, "low, medium, high, xhigh or max")
+	fs.Int64Var(&o.MaxTokens, "max-tokens", o.MaxTokens, "output limit for each response")
+	fs.IntVar(&o.MaxSteps, "max-steps", o.MaxSteps, "model requests allowed for each message")
+	fs.StringVar(&o.Confirm, "confirm", o.Confirm, "when to ask first: ask (always), edits (not for file changes here) or never")
+	fs.BoolVar(&yes, "yes", false, "the same as -confirm never (only in a sandbox)")
 	fs.BoolVar(&o.cont, "continue", false, "resume the latest session in this directory")
 	fs.StringVar(&o.resume, "resume", "", "resume the session with this `id`")
 	fs.SetOutput(io.Discard) // the caller reports errors
@@ -41,13 +41,16 @@ func parseOptions(args []string) (options, error) {
 		}
 		return o, err
 	}
+	if yes {
+		o.Confirm = settings.ConfirmNever
+	}
 	switch {
 	case fs.NArg() > 0:
 		return o, fmt.Errorf("unexpected argument %q; use -p for a prompt", fs.Arg(0))
-	case !slices.Contains([]string{"low", "medium", "high", "xhigh", "max"}, o.effort):
-		return o, fmt.Errorf("invalid effort %q", o.effort)
 	case o.cont && o.resume != "":
 		return o, errors.New("use either -continue or -resume")
+	case o.MaxSteps < 1 || o.MaxTokens < 1:
+		return o, errors.New("-max-steps and -max-tokens must be above 0")
 	}
-	return o, nil
+	return o, o.Check()
 }

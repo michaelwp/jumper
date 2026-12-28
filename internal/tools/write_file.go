@@ -34,9 +34,10 @@ func (e *Env) writeFile() Tool {
 			}
 			return &Call{
 				Summary:   fmt.Sprintf("write %s (%d bytes)", e.display(path), len(in.Content)),
+				Kind:      Change,
 				Detail:    outsideNote(inside) + prefixLines("+ ", in.Content),
 				Ask:       true,
-				AlwaysKey: changeKey(inside),
+				AlwaysKey: e.changeKey(path, inside),
 				Run: func(context.Context) (string, error) {
 					mode := os.FileMode(0o644)
 					old, info, err := readRegular(path)

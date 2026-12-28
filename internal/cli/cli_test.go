@@ -10,23 +10,24 @@ import (
 	"time"
 
 	"jumper/internal/agent"
+	"jumper/internal/settings"
 	"jumper/internal/tools"
 )
 
 func TestParseOptions(t *testing.T) {
-	o, err := parseOptions(nil)
-	if err != nil || o.effort != "medium" || o.maxSteps != 100 || o.maxTokens != 128000 || o.yes {
+	o, err := parseOptions(nil, settings.Settings{})
+	if err != nil || o.Effort != "medium" || o.MaxSteps != 100 || o.MaxTokens != 128000 || o.Confirm != "ask" {
 		t.Fatalf("defaults %+v %v", o, err)
 	}
-	for _, args := range [][]string{{"hello"}, {"-effort", "huge"}, {"-continue", "-resume", "x"}, {"-nope"}} {
-		if _, err := parseOptions(args); err == nil {
+	for _, args := range [][]string{{"hello"}, {"-effort", "huge"}, {"-continue", "-resume", "x"}, {"-nope"}, {"-confirm", "x"}, {"-max-steps", "0"}} {
+		if _, err := parseOptions(args, settings.Settings{}); err == nil {
 			t.Errorf("accepted %v", args)
 		}
 	}
 }
 
 func TestIsCommand(t *testing.T) {
-	for line, want := range map[string]bool{"/help": true, "/typo": true, "/etc/hosts is wrong": false, "/tmp/x": false, "hi": false} {
+	for line, want := range map[string]bool{"/help": true, "/typo": true, "/set confirm ask": true, "/new idea": false, "/etc/hosts is wrong": false, "/tmp/x": false, "hi": false} {
 		if isCommand(line) != want {
 			t.Errorf("isCommand(%q) = %v", line, !want)
 		}

@@ -11,7 +11,7 @@ func TestWelcome(t *testing.T) {
 	show := func(s screen, signedIn bool) (out string, pictures int) {
 		var w bytes.Buffer
 		last := []string{"unset"}
-		welcome(&w, s, signedIn, true, func(lines []string) { last = lines; pictures++ })
+		welcome(&w, s, signedIn, "ask", func(lines []string) { last = lines; pictures++ })
 		if pictures > 0 && last != nil {
 			t.Error("the animation was not ended")
 		}
@@ -31,7 +31,7 @@ func TestWelcome(t *testing.T) {
 		}
 	}
 	var unasked bytes.Buffer
-	welcome(&unasked, screen{}, true, false, nil)
+	welcome(&unasked, screen{}, true, "never", nil)
 	if strings.Contains(unasked.String(), "I ask before") {
 		t.Error("claims to ask when it does not")
 	}
