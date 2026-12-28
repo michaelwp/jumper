@@ -2,19 +2,11 @@ package cli
 
 import (
 	"bytes"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
 )
-
-func TestFirstUseOnlyOnce(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "new")
-	if !firstUse(dir) || firstUse(dir) {
-		t.Fatal("the welcome must show exactly once")
-	}
-}
 
 func TestWelcome(t *testing.T) {
 	show := func(s screen, signedIn bool) (string, time.Duration) {

@@ -18,9 +18,7 @@ Ctrl-C    stop the current turn, or quit at the prompt`
 
 // repl reads messages and commands until the user quits.
 func (a *app) repl() error {
-	if firstUse(a.home) {
-		a.welcome()
-	}
+	a.welcome()
 	s := a.agent.Session
 	fmt.Fprintf(a.ui.out, "%s in %s · session %s · /help for commands\n", s.Model, a.root, s.ID)
 	for {

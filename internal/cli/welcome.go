@@ -3,8 +3,6 @@ package cli
 import (
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 )
@@ -27,21 +25,6 @@ const (
 	minColumns = 48 // the banner fits
 	minRows    = bannerRows + 2
 )
-
-// firstUse reports whether the welcome has not been shown yet, and records
-// that it now has. If that cannot be recorded, it is not shown at all, rather
-// than on every start.
-func firstUse(dir string) bool {
-	marker := filepath.Join(dir, "welcomed")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return false
-	}
-	f, err := os.OpenFile(marker, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil {
-		return false
-	}
-	return f.Close() == nil
-}
 
 // screen says what the terminal can show.
 type screen struct {

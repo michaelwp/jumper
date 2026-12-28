@@ -107,9 +107,6 @@ func TestRunAndResume(t *testing.T) {
 	if _, err := run(t, "x", "-continue"); err == nil {
 		t.Error("continued a session from another directory")
 	}
-	if _, err := os.Stat(filepath.Join(home, ".jumper", "welcomed")); err == nil {
-		t.Error("the welcome was used up without a terminal")
-	}
 }
 
 func TestRunErrors(t *testing.T) {
@@ -183,7 +180,7 @@ func TestRepl(t *testing.T) {
 		}
 	}
 	if strings.Count(out.String(), "Welcome!") != 2 {
-		t.Error("expected the welcome on first use and for /welcome")
+		t.Error("expected the welcome at the start and for /welcome")
 	}
 	if a.agent.Session.ID == first {
 		t.Error("/new kept the session")

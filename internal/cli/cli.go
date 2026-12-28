@@ -26,7 +26,6 @@ type app struct {
 	agent *agent.Agent
 	ui    *ui
 	root  string
-	home  string          // where jumper keeps its own files
 	asks  bool            // whether the user approves changes and commands
 	tools json.RawMessage // definitions, as sessions store them
 }
@@ -73,8 +72,7 @@ func newApp(opts options, terminal bool) (*app, error) {
 	if err != nil {
 		return nil, err
 	}
-	home = filepath.Join(home, ".jumper")
-	store := session.Store{Dir: filepath.Join(home, "sessions")}
+	store := session.Store{Dir: filepath.Join(home, ".jumper", "sessions")}
 	env, saved, err := openSession(store, opts)
 	if err != nil {
 		return nil, err
@@ -99,7 +97,7 @@ func newApp(opts options, terminal bool) (*app, error) {
 	if opts.yes {
 		approve = func(context.Context, *tools.Call) agent.Decision { return agent.Allow }
 	}
-	a := &app{ui: ui, root: env.Root, home: home, asks: !opts.yes, agent: &agent.Agent{
+	a := &app{ui: ui, root: env.Root, asks: !opts.yes, agent: &agent.Agent{
 		Client: anthropic.NewClient(), Tools: env.All(), Effort: opts.effort,
 		MaxTokens: opts.maxTokens, MaxSteps: opts.maxSteps,
 		Out: stdout, Status: stderr, Working: working, Approve: approve, Save: store.Save,

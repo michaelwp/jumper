@@ -39,7 +39,7 @@ In a session:
 | --- | --- |
 | `/new` | Start a new conversation |
 | `/usage` | Show tokens used since launch |
-| `/welcome` | Show the first-use welcome screen again |
+| `/welcome` | Show the welcome screen again |
 | `/help` | List the commands |
 | `/exit` | Quit. The session is already saved |
 | Ctrl-C | Stop the current turn, or quit at the prompt |
