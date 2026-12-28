@@ -4,32 +4,31 @@ import (
 	"bytes"
 	"strings"
 	"testing"
-	"time"
 	"unicode/utf8"
 )
 
 func TestWelcome(t *testing.T) {
-	show := func(s screen, signedIn bool) (string, time.Duration) {
-		var out bytes.Buffer
-		var slept time.Duration
-		welcome(&out, s, signedIn, true, func(d time.Duration) { slept += d })
-		return out.String(), slept
+	show := func(s screen, signedIn bool) (out string, pictures int) {
+		var w bytes.Buffer
+		last := []string{"unset"}
+		welcome(&w, s, signedIn, true, func(lines []string) { last = lines; pictures++ })
+		if pictures > 0 && last != nil {
+			t.Error("the animation was not ended")
+		}
+		return w.String(), pictures
 	}
-	animated, slept := show(screen{100, 40, true}, true)
-	if !strings.Contains(animated, "\x1b[") || slept == 0 || slept > 1500*time.Millisecond {
-		t.Errorf("animation took %s", slept)
+	out, pictures := show(screen{100, 40, true}, true)
+	if pictures != len(letters)*hopFrames+1 || !strings.Contains(out, "\x1b[") {
+		t.Errorf("%d pictures", pictures)
 	}
-	if strings.Contains(animated, "Not signed in") {
+	if strings.Contains(out, "Not signed in") {
 		t.Error("asked a signed-in user to sign in")
 	}
-	for _, s := range []screen{{}, {100, 40, false}, {40, 40, false}} {
-		out, slept := show(s, false)
-		if strings.Contains(out, "\x1b") || slept != 0 || !strings.Contains(out, "Not signed in") {
-			t.Errorf("%+v: %q", s, out)
+	for _, s := range []screen{{}, {100, 10, false}, {40, 40, false}} {
+		out, pictures := show(s, false)
+		if strings.Contains(out, "\x1b") || pictures != 0 || !strings.Contains(out, "Not signed in") {
+			t.Errorf("%+v: %d pictures, %q", s, pictures, out)
 		}
-	}
-	if out, slept := show(screen{100, 5, true}, true); slept != 0 || strings.Contains(out, "A\r") {
-		t.Error("animated in a window that is too short")
 	}
 	var unasked bytes.Buffer
 	welcome(&unasked, screen{}, true, false, nil)
@@ -47,7 +46,7 @@ func TestWelcome(t *testing.T) {
 func TestFramesKeepTheirHeight(t *testing.T) {
 	for i := range letters {
 		for left := range hopFrames {
-			if n := len(frame(screen{}, i, i, left)); n != bannerRows {
+			if n := len(banner(screen{}, i, i, left)); n != bannerRows {
 				t.Fatalf("letter %d, %d left: %d rows", i, left, n)
 			}
 		}

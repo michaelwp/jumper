@@ -72,7 +72,7 @@ func (e *Env) editFile() Tool {
 			}
 			return &Call{
 				Summary:   summary,
-				Detail:    outsideNote(inside) + prefixLines("- ", in.OldText) + prefixLines("+ ", in.NewText),
+				Detail:    outsideNote(inside) + diff(in.OldText, in.NewText),
 				Ask:       true,
 				AlwaysKey: changeKey(inside),
 				Run: func(context.Context) (string, error) {

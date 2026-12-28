@@ -5,19 +5,43 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
+	"os/signal"
 	"strings"
 	"time"
 
 	"jumper/internal/agent"
-	"jumper/internal/term"
 	"jumper/internal/tools"
 )
 
-// ui reads from the terminal. lines is nil when there is no terminal.
-type ui struct {
-	lines <-chan string
-	out   io.Writer
+// plain is a console that only writes lines. lines is nil when there is no
+// terminal to read from.
+type plain struct {
+	lines    <-chan string
+	out      io.Writer
+	answer   io.Writer
+	screen   screen
+	progress *progress // nil without animation
 }
+
+func (u *plain) open() error        { return nil }
+func (u *plain) close()             {}
+func (u *plain) answers() io.Writer { return u.answer }
+func (u *plain) status() io.Writer  { return u.out }
+
+func (u *plain) working(label string) {
+	if u.progress != nil {
+		u.progress.show(label)
+	}
+}
+
+func (u *plain) welcome(signedIn, asks bool) { welcome(u.out, u.screen, signedIn, asks, nil) }
+
+func (u *plain) interruptible() (context.Context, context.CancelFunc) {
+	return signal.NotifyContext(context.Background(), os.Interrupt)
+}
+
+func (u *plain) preview(call *tools.Call) { fmt.Fprint(u.out, shortDetail(u.screen, call.Detail)) }
 
 func readLines(r io.Reader) <-chan string {
 	ch := make(chan string, 4096)
@@ -39,7 +63,7 @@ func readLines(r io.Reader) <-chan string {
 
 // prompt returns the next message. Lines that arrive together, as in a paste,
 // make one message.
-func (u *ui) prompt() (string, bool) {
+func (u *plain) prompt() (string, bool) {
 	fmt.Fprint(u.out, "\n> ")
 	s, ok := <-u.lines
 	if !ok {
@@ -58,7 +82,7 @@ func (u *ui) prompt() (string, bool) {
 	}
 }
 
-func (u *ui) approve(ctx context.Context, call *tools.Call) agent.Decision {
+func (u *plain) approve(ctx context.Context, call *tools.Call) agent.Decision {
 	if u.lines == nil {
 		return agent.Deny // nobody to ask
 	}
@@ -73,19 +97,9 @@ func (u *ui) approve(ctx context.Context, call *tools.Call) agent.Decision {
 			drained = true
 		}
 	}
-	if call.Detail != "" {
-		fmt.Fprint(u.out, term.Clean(call.Detail))
-	}
-	options := "[y]es / [n]o"
-	if call.AlwaysKey != "" {
-		what, _, multi := strings.Cut(call.AlwaysKey, "\n")
-		if multi {
-			what += " ..."
-		}
-		options += " / [a]lways, for " + term.Clean(what)
-	}
+	fmt.Fprint(u.out, colorDetail(u.screen, call.Detail))
 	for {
-		fmt.Fprintf(u.out, "  Allow? %s: ", options)
+		fmt.Fprintf(u.out, "  %s: ", question(call))
 		select {
 		case <-ctx.Done():
 			return agent.Deny
@@ -93,15 +107,8 @@ func (u *ui) approve(ctx context.Context, call *tools.Call) agent.Decision {
 			if !ok {
 				return agent.Deny
 			}
-			switch strings.ToLower(strings.TrimSpace(s)) {
-			case "y", "yes":
-				return agent.Allow
-			case "n", "no":
-				return agent.Deny
-			case "a", "always":
-				if call.AlwaysKey != "" {
-					return agent.AllowAlways
-				}
+			if d, ok := decision(call, s); ok {
+				return d
 			}
 		}
 	}

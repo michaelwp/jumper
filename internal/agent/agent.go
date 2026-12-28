@@ -37,7 +37,10 @@ type Agent struct {
 	Out       io.Writer // the model's answer
 	Status    io.Writer // tool activity and notices
 	Approve   Approver
-	Save      func(*session.Session) error
+	// Preview, if set, is shown the calls that run without a question because
+	// the user chose "always" before.
+	Preview func(*tools.Call)
+	Save    func(*session.Session) error
 	// Working, if set, is told what the agent is busy with, and gets an empty
 	// string when it is not busy or is about to write an answer or a question.
 	Working func(label string)

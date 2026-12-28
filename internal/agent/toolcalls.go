@@ -89,7 +89,13 @@ func (a *Agent) plan(name string, raw json.RawMessage) (*tools.Call, error) {
 }
 
 func (a *Agent) allowed(ctx context.Context, call *tools.Call) bool {
-	if !call.Ask || (call.AlwaysKey != "" && a.always[call.AlwaysKey]) {
+	if !call.Ask {
+		return true
+	}
+	if call.AlwaysKey != "" && a.always[call.AlwaysKey] {
+		if a.Preview != nil {
+			a.Preview(call)
+		}
 		return true
 	}
 	a.working("")

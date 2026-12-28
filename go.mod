@@ -5,6 +5,7 @@ go 1.25.5
 require (
 	github.com/anthropics/anthropic-sdk-go/v2 v2.27.0
 	golang.org/x/term v0.34.0
+	golang.org/x/text v0.27.0
 )
 
 require (
@@ -26,5 +27,4 @@ require (
 	go.yaml.in/yaml/v4 v4.0.0-rc.2 // indirect
 	golang.org/x/sync v0.16.0 // indirect
 	golang.org/x/sys v0.35.0 // indirect
-	golang.org/x/text v0.27.0 // indirect
 )

@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"strings"
 
@@ -24,7 +23,7 @@ import (
 // app is one run of the program.
 type app struct {
 	agent *agent.Agent
-	ui    *ui
+	ui    console
 	root  string
 	asks  bool            // whether the user approves changes and commands
 	tools json.RawMessage // definitions, as sessions store them
@@ -45,7 +44,7 @@ func Run(args []string) error {
 			return err
 		}
 	}
-	a, err := newApp(opts, terminal)
+	a, err := newApp(opts, newConsole(opts.prompt == "", terminal))
 	if err != nil {
 		return err
 	}
@@ -67,7 +66,7 @@ func readPrompt(r io.Reader) (string, error) {
 	return prompt, nil
 }
 
-func newApp(opts options, terminal bool) (*app, error) {
+func newApp(opts options, ui console) (*app, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return nil, err
@@ -78,29 +77,17 @@ func newApp(opts options, terminal bool) (*app, error) {
 		return nil, err
 	}
 
-	// The animation needs a terminal. Standard output only goes through it when
-	// it is a terminal too, not when it is sent to a file.
-	var stdout, stderr io.Writer = os.Stdout, os.Stderr
-	var working func(string)
-	if term.Color(os.Stderr) {
-		p := newProgress(os.Stderr, func() int { c, _ := term.Size(os.Stderr); return c })
-		working, stderr = p.show, p.writer(os.Stderr)
-		if term.IsTerminal(os.Stdout) {
-			stdout = p.writer(os.Stdout)
-		}
-	}
-	ui := &ui{out: stderr}
-	if terminal {
-		ui.lines = readLines(os.Stdin)
-	}
 	approve := ui.approve
 	if opts.yes {
-		approve = func(context.Context, *tools.Call) agent.Decision { return agent.Allow }
+		approve = func(_ context.Context, call *tools.Call) agent.Decision {
+			ui.preview(call)
+			return agent.Allow
+		}
 	}
 	a := &app{ui: ui, root: env.Root, asks: !opts.yes, agent: &agent.Agent{
 		Client: anthropic.NewClient(), Tools: env.All(), Effort: opts.effort,
 		MaxTokens: opts.maxTokens, MaxSteps: opts.maxSteps,
-		Out: stdout, Status: stderr, Working: working, Approve: approve, Save: store.Save,
+		Out: ui.answers(), Status: ui.status(), Working: ui.working, Approve: approve, Preview: ui.preview, Save: store.Save,
 	}}
 	if a.tools, err = agent.ToolsJSON(a.agent.Tools); err != nil {
 		return nil, err
@@ -160,7 +147,7 @@ func (a *app) newSession(model string) error {
 
 // turn runs one message. Ctrl-C stops the turn; outside a turn it quits.
 func (a *app) turn(prompt string) error {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := a.ui.interruptible()
 	defer stop()
 	err := a.agent.Turn(ctx, prompt)
 	if ctx.Err() != nil {

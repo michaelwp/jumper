@@ -81,16 +81,22 @@ func (p *progress) animate(stop <-chan struct{}) {
 
 func (p *progress) draw(i int) {
 	columns := p.columns()
-	line := fmt.Sprintf("  %s  %s %s", hops[i%len(hops)], p.label, elapsed(time.Since(p.since)))
-	if columns >= hintColumns {
-		line += " · Ctrl-C to stop"
-	}
+	line := "  " + statusLine(i, p.label, time.Since(p.since), columns)
 	// A line that wraps could not be cleared again.
 	if r := []rune(line); len(r) >= columns {
 		line = string(r[:max(columns-1, 0)])
 	}
 	fmt.Fprintf(p.out, "\r\x1b[K\x1b[2m%s\x1b[0m", line)
 	p.drawn = true
+}
+
+// statusLine says what the agent is doing and for how long.
+func statusLine(i int, label string, busy time.Duration, columns int) string {
+	line := fmt.Sprintf("%s  %s %s", hops[i%len(hops)], label, elapsed(busy))
+	if columns >= hintColumns {
+		line += " · Ctrl-C to stop"
+	}
+	return line
 }
 
 func (p *progress) clear() {

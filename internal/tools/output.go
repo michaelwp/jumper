@@ -59,3 +59,39 @@ func prefixLines(prefix, s string) string {
 	}
 	return prefix + strings.ReplaceAll(strings.TrimSuffix(s, "\n"), "\n", "\n"+prefix) + "\n"
 }
+
+// diff shows a change to part of a file: removed lines start with "- ", new
+// ones with "+ ", and lines that stay at the start and end with two spaces.
+func diff(before, after string) string {
+	a, b := splitLines(before), splitLines(after)
+	start := 0
+	for start < min(len(a), len(b)) && a[start] == b[start] {
+		start++
+	}
+	end := 0
+	for end < min(len(a), len(b))-start && a[len(a)-1-end] == b[len(b)-1-end] {
+		end++
+	}
+	if start == len(a) && start == len(b) {
+		// Only the last line break differs, which this would not show.
+		start, end = 0, 0
+	}
+	var out strings.Builder
+	write := func(prefix string, lines []string) {
+		for _, l := range lines {
+			out.WriteString(prefix + l + "\n")
+		}
+	}
+	write("  ", a[:start])
+	write("- ", a[start:len(a)-end])
+	write("+ ", b[start:len(b)-end])
+	write("  ", a[len(a)-end:])
+	return out.String()
+}
+
+func splitLines(s string) []string {
+	if s == "" {
+		return nil
+	}
+	return strings.Split(strings.TrimSuffix(s, "\n"), "\n")
+}

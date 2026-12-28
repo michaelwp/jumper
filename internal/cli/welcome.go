@@ -28,8 +28,8 @@ const (
 	hopFrames  = 5
 	frameTime  = 35 * time.Millisecond
 	bannerRows = airRows + 5
-	minColumns = 48 // the banner fits
-	minRows    = bannerRows + 2
+	minColumns = 48             // the banner fits
+	minRows    = bannerRows + 5 // with the frame and the input
 )
 
 // screen says what the terminal can show.
@@ -45,15 +45,17 @@ func (s screen) paint(code, text string) string {
 	return "\x1b[" + code + "m" + text + "\x1b[0m"
 }
 
-func welcome(w io.Writer, s screen, signedIn, asks bool, sleep func(time.Duration)) {
+// welcome writes the welcome screen to w. If play is set and there is room, it
+// first gets the pictures of an animation, one by one, and nil at the end.
+func welcome(w io.Writer, s screen, signedIn, asks bool, play func(lines []string)) {
 	fmt.Fprintln(w)
-	switch {
-	case s.columns < minColumns:
+	if s.columns < minColumns {
 		fmt.Fprintln(w, "  "+s.paint("1", "jumper"))
-	case !s.color || s.rows < minRows:
-		fmt.Fprint(w, strings.Join(frame(s, len(letters), len(letters)-1, 0), "\n")+"\n")
-	default:
-		animate(w, s, sleep)
+	} else {
+		if play != nil && s.rows >= minRows {
+			animate(s, play)
+		}
+		fmt.Fprintln(w, strings.Join(banner(s, len(letters), len(letters)-1, 0), "\n"))
 	}
 
 	tip := func(name, text string) {
@@ -82,29 +84,22 @@ func welcome(w io.Writer, s screen, signedIn, asks bool, sleep func(time.Duratio
 }
 
 // animate hops along the name; each letter appears where the flea lands.
-func animate(w io.Writer, s screen, sleep func(time.Duration)) {
-	first := true
+func animate(s screen, play func(lines []string)) {
 	for i := range letters {
-		for step := 1; step <= hopFrames; step++ {
+		for left := hopFrames - 1; left >= 0; left-- {
 			shown := i
-			if step == hopFrames {
+			if left == 0 {
 				shown++
 			}
-			if !first {
-				fmt.Fprintf(w, "\x1b[%dA", bannerRows)
-			}
-			first = false
-			for _, line := range frame(s, shown, i, hopFrames-step) {
-				fmt.Fprintf(w, "\r\x1b[K%s\n", line)
-			}
-			sleep(frameTime)
+			play(banner(s, shown, i, left))
 		}
 	}
+	play(nil)
 }
 
-// frame draws the banner with some letters shown and the flea on its way to
+// banner draws the banner with some letters shown and the flea on its way to
 // a letter, with left frames to go before it lands.
-func frame(s screen, shown, target, left int) []string {
+func banner(s screen, shown, target, left int) []string {
 	center := func(i int) int { // column of the middle of a letter
 		x := 2
 		for _, l := range letters[:max(i, 0)] {

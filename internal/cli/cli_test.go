@@ -50,7 +50,7 @@ func TestSystemPromptPrefersAgentsFile(t *testing.T) {
 }
 
 func TestPromptJoinsPastedLines(t *testing.T) {
-	u := &ui{lines: readLines(strings.NewReader("one\r\ntwo\n")), out: &bytes.Buffer{}}
+	u := &plain{lines: readLines(strings.NewReader("one\r\ntwo\n")), out: &bytes.Buffer{}}
 	if s, ok := u.prompt(); !ok || s != "one\ntwo" {
 		t.Fatalf("%q %v", s, ok)
 	}
@@ -72,7 +72,7 @@ func TestApprove(t *testing.T) {
 			}
 			close(lines)
 		}()
-		return (&ui{lines: lines, out: out}).approve(context.Background(), call), out.String()
+		return (&plain{lines: lines, out: out}).approve(context.Background(), call), out.String()
 	}
 	always := &tools.Call{AlwaysKey: "this"}
 	for _, c := range []struct {
@@ -94,7 +94,7 @@ func TestApprove(t *testing.T) {
 	if _, out := ask(&tools.Call{Detail: "rm\x1b[2K"}, "", "n"); strings.Contains(out, "\x1b") {
 		t.Errorf("escape reached the terminal: %q", out)
 	}
-	if (&ui{out: &bytes.Buffer{}}).approve(context.Background(), always) != agent.Deny {
+	if (&plain{out: &bytes.Buffer{}}).approve(context.Background(), always) != agent.Deny {
 		t.Error("allowed with nobody to ask")
 	}
 }
@@ -102,7 +102,7 @@ func TestApprove(t *testing.T) {
 func TestQuestionEndsWhenInterrupted(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	u := &ui{lines: make(chan string), out: &bytes.Buffer{}}
+	u := &plain{lines: make(chan string), out: &bytes.Buffer{}}
 	if u.approve(ctx, &tools.Call{}) != agent.Deny {
 		t.Error("allowed after an interrupt")
 	}

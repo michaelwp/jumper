@@ -131,7 +131,7 @@ func TestResumeAfterToolsChanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := newApp(opts, false)
+	a, err := newApp(opts, newConsole(true, false))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestResumeAfterToolsChanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	opts.cont = true
-	if a, err = newApp(opts, false); err != nil {
+	if a, err = newApp(opts, newConsole(true, false)); err != nil {
 		t.Fatal(err)
 	}
 	if got := string(a.agent.Session.Messages[0]); strings.Contains(got, "thinking") || !strings.Contains(got, `"a"`) {
@@ -156,13 +156,13 @@ func TestRepl(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := newApp(opts, false)
+	a, err := newApp(opts, newConsole(true, false))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var out, answer bytes.Buffer
 	lines := make(chan string)
-	a.ui, a.agent.Out = &ui{lines: lines, out: &out}, &answer
+	a.ui, a.agent.Out = &plain{lines: lines, out: &out}, &answer
 	first := a.agent.Session.ID
 
 	done := make(chan error)
@@ -211,7 +211,7 @@ func TestExplain(t *testing.T) {
 func TestYesSkipsQuestions(t *testing.T) {
 	isolate(t)
 	for _, yes := range []bool{false, true} {
-		a, err := newApp(options{yes: yes}, false)
+		a, err := newApp(options{yes: yes}, newConsole(true, false))
 		if err != nil {
 			t.Fatal(err)
 		}

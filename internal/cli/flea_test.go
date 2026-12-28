@@ -7,7 +7,7 @@ import (
 
 func TestFleaLandsOnEachLetter(t *testing.T) {
 	for i := range letters {
-		lines := frame(screen{}, i+1, i, 0)
+		lines := banner(screen{}, i+1, i, 0)
 		legs, letter := []rune(lines[airRows-1]), []rune(lines[airRows])
 		if !strings.HasSuffix(strings.TrimRight(string(legs), " "), strings.TrimSpace(fleaSitting[1])) {
 			t.Fatalf("letter %d: the flea is not standing on it: %q", i, string(legs))
@@ -28,7 +28,7 @@ func TestFleaIsWholeInEveryFrame(t *testing.T) {
 			if left == 0 {
 				flea = fleaSitting
 			}
-			air := frame(screen{}, i, i, left)[:airRows]
+			air := banner(screen{}, i, i, left)[:airRows]
 			row := -1
 			for r, line := range air {
 				if strings.Contains(line, flea[0]) {

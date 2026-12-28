@@ -55,11 +55,18 @@ In a session:
 | `/welcome` | Show the welcome screen again |
 | `/help` | List the commands |
 | `/exit` | Quit. The session is already saved |
-| Ctrl-C | Stop the current turn, or quit at the prompt |
+| Ctrl-C | Stop the current turn. At the prompt: clear the message, or quit if it is empty |
+| Up, Down | Go through earlier messages |
+| Alt-Enter | Start a new line in the message |
+| Ctrl-L | Draw the screen again |
+
+The whole session is drawn inside a frame, with your message at the bottom. You can type while Claude works: Enter puts the message in line for the next turn. Before a change is made it is shown with removed lines in red and new lines in green.
 
 Answers go to standard output; tool activity and questions go to standard error, so `jumper -p "..." > answer.txt` saves only what Claude says.
 
-An interactive start shows a short welcome screen, with a flea that hops along the name. While Claude thinks or a tool runs, a smaller flea shows what is happening and for how long. These animations only appear in a terminal, and not when `NO_COLOR` is set.
+An interactive start shows a short welcome screen, with a flea that hops along the name. While Claude thinks or a tool runs, a smaller flea shows what is happening and for how long.
+
+The frame is for interactive use. `-p` and pipes give plain text, and so do terminals smaller than 40 by 14 or with `NO_COLOR` set.
 
 If the directory has an `AGENTS.md` (or else a `CLAUDE.md`), it is added to the system prompt when a session starts.
 
@@ -89,6 +96,8 @@ When input does not come from a terminal, as in a pipe or a CI job, there is nob
 | `internal/tools` | One file per tool, plus the path checks and output limits they share |
 | `internal/session` | Saved conversations |
 | `internal/term` | Terminal helpers, such as making control characters visible |
+
+In `internal/cli`, `console.go` chooses between the two ways to talk to the user: `box.go` draws the frame, with `keys.go`, `editor.go` and `wrap.go` for typing and line breaks, and `plain.go` only writes lines.
 
 In `internal/agent`, `agent.go` has the loop and stop reasons, `request.go` builds and streams one API request, `toolcalls.go` approves and runs tools, and `history.go` keeps the messages.
 

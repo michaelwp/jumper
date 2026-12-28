@@ -45,8 +45,13 @@ func TestAlwaysCoversOnlyTheSameCommand(t *testing.T) {
 		reply{"tool_use", []map[string]any{use("t1", "bash", `{"command":"true"}`), use("t2", "bash", `{"command":"true"}`), use("t3", "bash", `{"command":"true; true"}`)}},
 		reply{"end_turn", []map[string]any{text("ok")}},
 	)
+	previews := 0
+	f.Preview = func(*tools.Call) { previews++ }
 	if err := f.Turn(context.Background(), "go"); err != nil {
 		t.Fatal(err)
+	}
+	if previews != 1 {
+		t.Errorf("%d previews of calls that ran without a question", previews)
 	}
 	if len(f.asked) != 2 {
 		t.Errorf("asked %v", f.asked)

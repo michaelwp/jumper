@@ -39,3 +39,12 @@ func Size(f *os.File) (columns, rows int) {
 func Color(f *os.File) bool {
 	return IsTerminal(f) && os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb"
 }
+
+// Raw makes f pass on every key as it is pressed. Call restore to undo it.
+func Raw(f *os.File) (restore func(), err error) {
+	state, err := term.MakeRaw(int(f.Fd()))
+	if err != nil {
+		return nil, err
+	}
+	return func() { _ = term.Restore(int(f.Fd()), state) }, nil
+}
