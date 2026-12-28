@@ -9,7 +9,9 @@ import (
 func TestEdit(t *testing.T) {
 	e, call := setup(t)
 	p := put(t, e, "a.txt", "one\ntwo\ntwo\n")
-	os.Chmod(p, 0o755)
+	if err := os.Chmod(p, 0o755); err != nil {
+		t.Fatal(err)
+	}
 
 	_, err := call("edit_file", m{"path": "a.txt", "old_text": "one", "new_text": "1"})
 	wantErr(t, err, "read this file")
@@ -44,4 +46,22 @@ func TestReadParts(t *testing.T) {
 	put(t, e, "bin", "a\x00b")
 	_, err = call("read_file", m{"path": "bin"})
 	wantErr(t, err, "binary")
+}
+
+func TestReadErrors(t *testing.T) {
+	e, call := setup(t)
+	put(t, e, "empty", "")
+	if out, err := call("read_file", m{"path": "empty"}); err != nil || out != "[empty file]" {
+		t.Errorf("%q %v", out, err)
+	}
+	put(t, e, "a", "1\n")
+	for part, in := range map[string]m{
+		"past the end":       {"path": "a", "offset": 9},
+		"must be positive":   {"path": "a", "offset": -1},
+		"no such file":       {"path": "gone"},
+		"not a regular file": {"path": "."},
+	} {
+		_, err := call("read_file", in)
+		wantErr(t, err, part)
+	}
 }

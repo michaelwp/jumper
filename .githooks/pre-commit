@@ -1,0 +1,41 @@
+#!/bin/sh
+# Lints and tests what is about to be committed. Turn it on with: make hooks
+set -eu
+
+# Go files, module files or the checks themselves; other commits have nothing to check.
+if git diff --cached --quiet -- '*.go' go.mod go.sum .golangci.yml Makefile .githooks; then
+	exit 0
+fi
+
+for tool in go golangci-lint; do
+	if ! command -v "$tool" >/dev/null 2>&1; then
+		echo "pre-commit: $tool is not installed (brew install $tool)" >&2
+		exit 1
+	fi
+done
+
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+trap 'exit 1' HUP INT TERM
+
+# Check the staged files, not the working tree, so that a file left out of the
+# commit is noticed.
+mkdir "$dir/src"
+git checkout-index --all --prefix="$dir/src/"
+
+# Git points these variables at this repository while a hook runs. The tests run
+# git in directories of their own, so they must not see them.
+unset $(git rev-parse --local-env-vars)
+cd "$dir/src"
+
+echo "pre-commit: linting and testing..."
+make lint >"$dir/lint" 2>&1 &
+lint=$!
+make test >"$dir/test" 2>&1 &
+test=$!
+
+status=0
+wait "$lint" || { status=1; echo "pre-commit: lint failed"; cat "$dir/lint"; } >&2
+wait "$test" || { status=1; echo "pre-commit: tests failed"; cat "$dir/test"; } >&2
+[ "$status" -eq 0 ] && echo "pre-commit: ok"
+exit "$status"

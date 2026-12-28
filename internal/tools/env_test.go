@@ -29,7 +29,9 @@ func TestPathsOutsideRootNeedApproval(t *testing.T) {
 	if err != nil || c.AlwaysKey != "" {
 		t.Fatalf("a write through a symlink must be approved each time: %v %v", c, err)
 	}
-	os.Symlink(filepath.Join(outside, "gone"), filepath.Join(e.Root, "dangling"))
+	if err := os.Symlink(filepath.Join(outside, "gone"), filepath.Join(e.Root, "dangling")); err != nil {
+		t.Fatal(err)
+	}
 	raw, _ = json.Marshal(m{"path": "dangling", "content": "x"})
 	_, err = e.writeFile().Plan(raw)
 	wantErr(t, err, "dangling")

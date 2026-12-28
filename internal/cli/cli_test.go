@@ -35,11 +35,15 @@ func TestIsCommand(t *testing.T) {
 
 func TestSystemPromptPrefersAgentsFile(t *testing.T) {
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "CLAUDE.md"), []byte("from claude"), 0o644)
+	if err := os.WriteFile(filepath.Join(dir, "CLAUDE.md"), []byte("from claude"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if s, err := systemPrompt(dir); err != nil || !strings.Contains(s, "from claude") {
 		t.Fatal(s, err)
 	}
-	os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte("from agents"), 0o644)
+	if err := os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte("from agents"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if s, err := systemPrompt(dir); err != nil || !strings.Contains(s, "from agents") || strings.Contains(s, "from claude") {
 		t.Fatal(s, err)
 	}

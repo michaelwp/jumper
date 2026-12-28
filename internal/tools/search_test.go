@@ -1,6 +1,10 @@
 package tools
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -24,4 +28,50 @@ func TestSearch(t *testing.T) {
 	if out, _ = call("grep", m{"pattern": "package", "path": "sub/c.txt"}); out != "sub/c.txt:1:package c\n" {
 		t.Fatalf("%q", out)
 	}
+}
+
+func TestSearchSkipsIgnoredFiles(t *testing.T) {
+	e, call := setup(t)
+	put(t, e, "kept.go", "needle\n")
+	put(t, e, "out/ignored.go", "needle\n")
+	put(t, e, "node_modules/dep.go", "needle\n")
+	check := func(want string) {
+		t.Helper()
+		if out, err := call("glob", m{"pattern": "*.go"}); err != nil || out != want {
+			t.Errorf("%q %v, want %q", out, err, want)
+		}
+	}
+	check("kept.go\nout/ignored.go\n") // node_modules is skipped even without git
+
+	put(t, e, ".gitignore", "out/\nnode_modules/\n")
+	if out, err := exec.Command("git", "init", "-q", e.Root).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	check("kept.go\n")
+	// Asking for an ignored directory by name still searches it.
+	if out, err := call("grep", m{"pattern": "needle", "path": "out"}); err != nil || out != "out/ignored.go:1:needle\n" {
+		t.Errorf("%q %v", out, err)
+	}
+}
+
+func TestGrepLimits(t *testing.T) {
+	e, call := setup(t)
+	put(t, e, "many", strings.Repeat("hit\n", 400))
+	out, err := call("grep", m{"pattern": "hit"})
+	if err != nil || strings.Count(out, ":hit\n") != 300 || !strings.Contains(out, "stopped at 300") {
+		t.Errorf("%d matches, %v", strings.Count(out, ":hit\n"), err)
+	}
+	put(t, e, "many", "a\x00hit")
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "secret"), []byte("hit"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(outside, "secret"), filepath.Join(e.Root, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if out, _ := call("grep", m{"pattern": "hit"}); out != "No matches" {
+		t.Errorf("searched a binary file or followed a link: %q", out)
+	}
+	_, err = call("grep", m{"pattern": "("})
+	wantErr(t, err, "missing closing")
 }

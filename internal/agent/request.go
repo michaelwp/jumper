@@ -72,12 +72,9 @@ func (a *Agent) request(ctx context.Context) (*anthropic.BetaMessage, error) {
 				a.notice("summarizing earlier context")
 			}
 		case "content_block_delta":
-			switch event.Delta.Type {
-			case "text_delta":
-				if event.Delta.Text != "" {
-					fmt.Fprint(a.Out, term.Clean(event.Delta.Text))
-					open = true
-				}
+			if event.Delta.Type == "text_delta" && event.Delta.Text != "" {
+				fmt.Fprint(a.Out, term.Clean(event.Delta.Text))
+				open = true
 			}
 		case "content_block_stop":
 			endLine()

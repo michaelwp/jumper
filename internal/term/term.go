@@ -4,6 +4,8 @@ package term
 import (
 	"os"
 	"strings"
+
+	"golang.org/x/term"
 )
 
 // Clean makes control characters visible, so that text from the model or a file
@@ -22,7 +24,18 @@ func Clean(s string) string {
 }
 
 // IsTerminal reports whether f is a terminal.
-func IsTerminal(f *os.File) bool {
-	info, err := f.Stat()
-	return err == nil && info.Mode()&os.ModeCharDevice != 0 && info.Name() != "null"
+func IsTerminal(f *os.File) bool { return term.IsTerminal(int(f.Fd())) }
+
+// Size returns the size of the terminal f, or zeros when it is not one.
+func Size(f *os.File) (columns, rows int) {
+	columns, rows, err := term.GetSize(int(f.Fd()))
+	if err != nil {
+		return 0, 0
+	}
+	return columns, rows
+}
+
+// Color reports whether colors and cursor movement can be used on f.
+func Color(f *os.File) bool {
+	return IsTerminal(f) && os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb"
 }

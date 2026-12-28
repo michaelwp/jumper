@@ -33,3 +33,21 @@ func TestRoundTrip(t *testing.T) {
 		t.Fatal("accepted a path as an id")
 	}
 }
+
+func TestDamagedSession(t *testing.T) {
+	s := Store{Dir: t.TempDir()}
+	good := New("/a", "m", "sys", json.RawMessage(`[]`))
+	if err := s.Save(good); err != nil {
+		t.Fatal(err)
+	}
+	const id = "20990101-000000-abcdef"
+	if err := os.WriteFile(filepath.Join(s.Dir, id+".json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Load(id); err == nil {
+		t.Error("loaded a damaged session")
+	}
+	if got, err := s.Latest("/a"); err != nil || got.ID != good.ID {
+		t.Errorf("a damaged session hid a good one: %v %v", got, err)
+	}
+}

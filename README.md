@@ -39,6 +39,7 @@ In a session:
 | --- | --- |
 | `/new` | Start a new conversation |
 | `/usage` | Show tokens used since launch |
+| `/welcome` | Show the first-use welcome screen again |
 | `/help` | List the commands |
 | `/exit` | Quit. The session is already saved |
 | Ctrl-C | Stop the current turn, or quit at the prompt |
@@ -68,7 +69,7 @@ When input does not come from a terminal, as in a pipe or a CI job, there is nob
 | Path | What it does |
 | --- | --- |
 | `main.go` | Entry point |
-| `internal/cli` | Flags, startup, the interactive prompt, approval questions, system prompt |
+| `internal/cli` | Flags, startup, the interactive prompt, welcome screen, approval questions, system prompt |
 | `internal/agent` | The loop between Claude and the tools |
 | `internal/tools` | One file per tool, plus the path checks and output limits they share |
 | `internal/session` | Saved conversations |
@@ -88,10 +89,17 @@ Two beta API features are on: a refused request is retried on another model (`Fa
 
 Claude Opus 5.6, the default model, requires 30-day data retention.
 
-## Test
+## Develop
 
 ```sh
-go test -race ./...
+make hooks   # once after cloning: check every commit
+make check   # lint and test
+make fmt     # format the code
+make cover   # test coverage for each package
 ```
+
+Linting needs [golangci-lint](https://golangci-lint.run) version 2 (`brew install golangci-lint`); its settings are in `.golangci.yml`.
+
+The commit hook, `.githooks/pre-commit`, lints and tests the staged files and stops the commit if either fails. It skips commits that change no Go code. `git commit --no-verify` goes around it.
 
 The tests use a fake API server, so they cost nothing.
