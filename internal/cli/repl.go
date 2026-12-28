@@ -12,6 +12,7 @@ import (
 var help = [][2]string{
 	{"/new", "start a new conversation"},
 	{"/set", "show the settings, or change and save one: /set confirm edits"},
+	{"/allowed", "show what you always allow in this folder, or remove it: /allowed remove 1"},
 	{"/usage", "show tokens used since launch"},
 	{"/welcome", "show the welcome screen again"},
 	{"/exit", "quit (the session is saved)"},
@@ -91,7 +92,7 @@ func hasProfile() bool {
 // isCommand tells commands from messages that start with a path.
 func isCommand(line string) bool {
 	name, _, more := strings.Cut(line, " ")
-	return strings.HasPrefix(line, "/") && !strings.ContainsAny(line[1:], "/\n") && (!more || name == "/set")
+	return strings.HasPrefix(line, "/") && !strings.ContainsAny(line[1:], "/\n") && (!more || name == "/set" || name == "/allowed")
 }
 
 func (a *app) command(line string) (quit bool, err error) {
@@ -105,6 +106,8 @@ func (a *app) command(line string) (quit bool, err error) {
 		a.help()
 	case "/set":
 		a.set(strings.Fields(args))
+	case "/allowed":
+		a.allowed(strings.Fields(args))
 	case "/usage":
 		u := a.agent.Usage
 		a.info("input %d · cache read %d · cache write %d · output %d", u.Input, u.CacheRead, u.CacheWrite, u.Output)

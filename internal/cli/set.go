@@ -46,8 +46,12 @@ func (a *app) set(args []string) {
 	a.use(now)
 	fmt.Fprintln(a.ui.status(), a.ui.colors().paint(colorAdded, fmt.Sprintf("%s is now %s (saved)", args[0], term.Clean(value))))
 	if args[0] == "confirm" {
-		a.agent.ForgetAlways()
 		fmt.Fprintln(a.ui.status(), confirmLine(a.ui.colors(), value))
+		if keys, err := a.loadAnswers(); err != nil {
+			a.fail(err)
+		} else if len(keys) > 0 && value != settings.ConfirmNever {
+			a.info("Your saved answers still count: %d in this folder. /allowed shows or removes them.", len(keys))
+		}
 	}
 }
 

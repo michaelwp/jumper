@@ -87,3 +87,18 @@ func TestWrap(t *testing.T) {
 		}
 	}
 }
+
+func TestWrapKeepsIndentation(t *testing.T) {
+	got := strings.Join(wrap("  \x1b[94m  one two three four\x1b[0m", 12), "|")
+	if want := "  \x1b[94m  one two \x1b[0m|\x1b[94m    three \x1b[0m|\x1b[94m    four\x1b[0m"; got != want {
+		t.Errorf("%q", got)
+	}
+	// Even when there is hardly any room it must end.
+	for columns := 1; columns < 20; columns++ {
+		for _, r := range wrap(strings.Repeat(" ", 30)+strings.Repeat("宽a", 20), columns) {
+			if columns > 1 && textWidth(r) > columns {
+				t.Errorf("%q is wider than %d", r, columns)
+			}
+		}
+	}
+}

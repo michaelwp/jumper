@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 
 	"jumper/internal/agent"
@@ -16,9 +17,9 @@ const (
 	reset         = "\x1b[0m"
 	colorFrame    = "90"   // gray
 	colorUser     = "1;36" // bold cyan
-	colorCode     = "36"   // cyan
+	colorCode     = "94"   // light blue
 	colorHeading  = "1"    // bold
-	colorRead     = "94"   // blue
+	colorRead     = "36"   // cyan
 	colorChange   = "35"   // magenta
 	colorCommand  = "33"   // yellow
 	colorAdded    = "32"   // green
@@ -51,6 +52,10 @@ func (s screen) note(kind agent.Note, text string) string {
 	}[kind]
 	lines := strings.Split(text, "\n")
 	for i, l := range lines {
+		if command, ok := strings.CutPrefix(l, "$ "); ok && kind == agent.NoteCommand {
+			lines[i] = s.paint(code, "$") + " " + s.paint(colorCode, command)
+			continue
+		}
 		lines[i] = s.paint(code, l)
 	}
 	return "  " + s.paint(code, "·") + " " + strings.Join(lines, "\n    ") + "\n"
@@ -70,42 +75,63 @@ func (s screen) decision(d agent.Decision) string {
 	return s.paint(colorRemoved, "no")
 }
 
-// detail colors the details of a call: removed lines are red, new lines green,
-// warnings yellow, and a command has the color of commands.
-func (s screen) detail(call *tools.Call) string { return s.details(call.Kind, call.Detail) }
+const (
+	codeIndent   = "    "
+	previewLines = 20
+)
 
-func (s screen) details(kind tools.Kind, text string) string {
-	lines := strings.Split(term.Clean(text), "\n")
-	for i, l := range lines {
-		switch {
-		case strings.HasPrefix(l, "! "):
-			lines[i] = s.paint(colorWarning, l)
-		case kind == tools.Command:
-			lines[i] = s.paint(colorCommand, l)
-		case strings.HasPrefix(l, "+ "):
-			lines[i] = s.paint(colorAdded, l)
-		case strings.HasPrefix(l, "- "):
-			lines[i] = s.paint(colorRemoved, l)
+// detail shows the details of a call. Code stands apart, with space around it:
+// new lines are green, removed lines red and all other code light blue.
+func (s screen) detail(call *tools.Call) string { return s.block(call, 0) }
+
+// preview is detail for changes that are only shown for information, so it
+// leaves out the end of long ones.
+func (s screen) preview(call *tools.Call) string { return s.block(call, previewLines) }
+
+func (s screen) block(call *tools.Call, limit int) string {
+	if call.Detail == "" {
+		return ""
+	}
+	var warnings, code strings.Builder
+	n := 0
+	for l := range strings.SplitSeq(strings.TrimSuffix(term.Clean(call.Detail), "\n"), "\n") {
+		if strings.HasPrefix(l, "! ") {
+			warnings.WriteString("  " + s.paint(colorWarning, l) + "\n")
+			continue
 		}
+		if n++; limit > 0 && n > limit {
+			continue
+		}
+		if call.Kind == tools.Command {
+			l = s.paint(colorCode, strings.TrimPrefix(l, "  "))
+		} else {
+			l = s.paint(changeColor(l), l)
+		}
+		code.WriteString(strings.TrimRight(codeIndent+l, " ") + "\n")
 	}
-	return strings.Join(lines, "\n")
+	if n == 0 {
+		return warnings.String()
+	}
+	if limit > 0 && n > limit {
+		code.WriteString(codeIndent + s.paint(colorQuiet, fmt.Sprintf("... %d more lines", n-limit)) + "\n")
+	}
+	return warnings.String() + "\n" + code.String() + "\n"
 }
 
-const previewLines = 20
-
-// preview is detail for changes that are only shown for information.
-func (s screen) preview(call *tools.Call) string {
-	text := call.Detail
-	lines := strings.SplitAfter(text, "\n")
-	if len(lines) > previewLines+1 { // the last one is empty
-		more := len(lines) - 1 - previewLines
-		text = strings.Join(lines[:previewLines], "") + fmt.Sprintf("  ... %d more lines\n", more)
+// changeColor is the color of a line in a list of changes.
+func changeColor(line string) string {
+	switch {
+	case strings.HasPrefix(line, "+"):
+		return colorAdded
+	case strings.HasPrefix(line, "-"):
+		return colorRemoved
 	}
-	return s.details(call.Kind, text)
+	return colorCode
 }
 
-// highlighter colors code and headings in an answer while it is written. The
-// text can arrive in any pieces, so it only holds back the start of a line
+// highlighter colors code and headings in an answer while it is written.
+// Code blocks get space around them, and changes in a diff block their own
+// colors. The text can arrive in any pieces, so it only holds back the start of a line
 // until it is clear what the line is.
 type highlighter struct {
 	w     io.Writer
@@ -117,6 +143,61 @@ type highlighter struct {
 	fence   bool   // this line is a ``` line
 	inCode  bool   // between single backticks
 	style   string // in use on this line
+	info    string // the rest of a ``` line, which names the language
+	diff    bool   // the block shows changes
+	text    bool   // the line before was not empty
+	closed  bool   // the line before ended a block
+	raw     bool   // backticks on this line are part of the code
+	area    area   // what the indented lines here are
+	list    bool   // the last line that was not indented was a list item
+}
+
+// area is a run of indented lines outside of ``` lines. Code is often written
+// like that.
+type area int
+
+const (
+	areaNone area = iota
+	areaCode
+	areaDiff
+	areaText // such as an indented list
+)
+
+var (
+	listItem = regexp.MustCompile(`^([-*•]|\d+[.)]) \S`)
+	// maybeItem matches the start of a line that is too short to tell a list
+	// item from code.
+	maybeItem = regexp.MustCompile(`^([-*•+]|\d+[.)]?) ?$`)
+)
+
+// indented splits off the spaces before a line, if there are at least two.
+func indented(line string) (text string, ok bool) {
+	text = strings.TrimLeft(line, " \t")
+	space := line[:len(line)-len(text)]
+	return text, len(space) >= 2 || strings.Contains(space, "\t")
+}
+
+// indentedColor returns the color of an indented line, or nothing if it is not
+// code. It has to decide line by line, because the rest is not there yet.
+func (h *highlighter) indentedColor(text string, afterText bool) string {
+	if h.area == areaNone {
+		switch {
+		case afterText || h.list || listItem.MatchString(text):
+			h.area = areaText
+		default:
+			h.area = areaCode
+		}
+	}
+	if h.area == areaText {
+		return ""
+	}
+	if strings.HasPrefix(text, "- ") || strings.HasPrefix(text, "+ ") {
+		h.area = areaDiff
+	}
+	if h.area == areaDiff {
+		return changeColor(text)
+	}
+	return colorCode
 }
 
 func (h *highlighter) Write(p []byte) (int, error) {
@@ -145,14 +226,15 @@ func (h *highlighter) add(out *strings.Builder, r rune) {
 		}
 		out.WriteByte('\n')
 		if h.fence {
-			h.inBlock = !h.inBlock
+			h.closed, h.inBlock = h.inBlock, !h.inBlock
+			h.diff = strings.TrimSpace(h.info) == "diff"
 		}
-		h.inLine, h.fence, h.inCode, h.style = false, false, false, ""
+		h.inLine, h.fence, h.inCode, h.raw, h.style = false, false, false, false, ""
 		return
 	}
 	if !h.inLine {
 		h.start += string(r)
-		if undecided(h.start) {
+		if h.undecided(h.start) {
 			return
 		}
 		h.begin(out)
@@ -161,23 +243,51 @@ func (h *highlighter) add(out *strings.Builder, r rune) {
 	h.put(out, r)
 }
 
-// undecided reports whether a line that starts like this could still become a
-// ``` line or a heading.
-func undecided(start string) bool {
-	rest := strings.TrimLeft(start, " ")
-	return rest == "" || rest == "`" || rest == "``" || strings.Trim(start, "#") == "" && len(start) <= 6
+// undecided reports whether more of the line is needed to know what it is.
+func (h *highlighter) undecided(start string) bool {
+	rest := strings.TrimLeft(start, " \t")
+	if rest == "" || rest == "`" || rest == "``" {
+		return true
+	}
+	if h.inBlock {
+		return false
+	}
+	return maybeItem.MatchString(rest) || strings.Trim(start, "#") == "" && len(start) <= 6
 }
 
 // begin decides what the line is and writes the part that was held back.
 func (h *highlighter) begin(out *strings.Builder) {
 	start := h.start
 	h.start, h.inLine = "", true
+	fence := strings.HasPrefix(strings.TrimLeft(start, " "), "```")
+	text := strings.TrimSpace(start) != ""
+	if text && (h.closed || fence && !h.inBlock && h.text) {
+		out.WriteByte('\n')
+	}
+	afterText := h.text
+	h.text, h.closed = text, false
+	line, isIndented := indented(start)
+	if text && !isIndented {
+		h.area, h.list = areaNone, listItem.MatchString(start)
+	}
 	switch {
-	case strings.HasPrefix(strings.TrimLeft(start, " "), "```"):
-		h.fence = true
+	case fence:
+		h.fence, h.info = true, ""
 		h.use(out, colorQuiet)
+	case h.inBlock && !text:
+		return
+	case h.inBlock && h.diff:
+		out.WriteString(codeIndent)
+		h.use(out, changeColor(start))
 	case h.inBlock:
+		out.WriteString(codeIndent)
 		h.use(out, colorCode)
+	case text && isIndented:
+		if color := h.indentedColor(line, afterText); color != "" {
+			h.raw = true
+			out.WriteString(codeIndent[2:]) // it has two already
+			h.use(out, color)
+		}
 	case strings.HasPrefix(start, "#") && strings.HasSuffix(start, "# "):
 		h.use(out, colorHeading)
 	}
@@ -192,7 +302,10 @@ func (h *highlighter) use(out *strings.Builder, code string) {
 }
 
 func (h *highlighter) put(out *strings.Builder, r rune) {
-	if r != '`' || h.inBlock || h.fence || h.style == colorHeading {
+	if h.fence && r != '`' {
+		h.info += string(r)
+	}
+	if r != '`' || h.raw || h.inBlock || h.fence || h.style == colorHeading {
 		out.WriteRune(r)
 		return
 	}

@@ -43,7 +43,7 @@ func textWidth(s string) int {
 }
 
 // wrapOnce splits s when it is wider than columns, after a word if possible.
-// Colors go on in the rest.
+// Colors and the indentation go on in the rest.
 func wrapOnce(s string, columns int) (row, rest string, wrapped bool) {
 	used, breakAt := 0, 0
 	style, breakStyle := "", ""
@@ -61,6 +61,9 @@ func wrapOnce(s string, columns int) (row, rest string, wrapped bool) {
 				at, st = breakAt, breakStyle
 			}
 			row, rest = s[:at], strings.TrimLeft(s[at:], " ")
+			if rest != "" {
+				rest = strings.Repeat(" ", indent(s, columns)) + rest
+			}
 			if st != "" {
 				row += reset
 				rest = st + rest
@@ -91,4 +94,23 @@ func wrap(s string, columns int) []string {
 		}
 		s = rest
 	}
+}
+
+// indent is the number of spaces s starts with, up to half of the columns.
+func indent(s string, columns int) int {
+	if columns < 8 {
+		return 0
+	}
+	n := 0
+	for n < columns/2 && s != "" {
+		cell, width := nextCell(s)
+		if width > 0 {
+			if cell != " " {
+				break
+			}
+			n++
+		}
+		s = s[len(cell):]
+	}
+	return n
 }

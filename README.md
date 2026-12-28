@@ -63,6 +63,7 @@ In a session:
 | --- | --- |
 | `/new` | Start a new conversation |
 | `/set` | Show, change and save settings |
+| `/allowed` | Show what you always allow in this directory. `/allowed remove 1` or `/allowed remove all` takes it back |
 | `/usage` | Show tokens used since launch |
 | `/welcome` | Show the welcome screen again |
 | `/help` | List the commands |
@@ -77,13 +78,17 @@ The whole session is drawn inside a frame, with your message at the bottom. You 
 | Color | Text |
 | --- | --- |
 | Bold cyan | Your messages |
-| Plain | Claude's answers, with code in cyan and headings in bold |
-| Blue | Reading and searching files |
-| Magenta | Changing files. Below it, removed lines are red and new lines green |
-| Yellow | Commands |
+| Plain | Claude's answers, with headings in bold |
+| Light blue | Code: commands, code in answers and unchanged lines around a change |
+| Green, red | New code, removed code |
+| Cyan | Reading and searching files |
+| Magenta | Changing files |
+| Yellow | The `$` before a command |
 | Black on yellow | Questions |
 | Red | Errors |
 | Dim | Progress and messages from jumper itself |
+
+Longer code is indented, with an empty line above and below.
 
 Answers go to standard output; tool activity and questions go to standard error, so `jumper -p "..." > answer.txt` saves only what Claude says.
 
@@ -100,12 +105,14 @@ Sessions are saved in `~/.jumper/sessions`, readable only by you. They hold the 
 | Tool | Asks first? |
 | --- | --- |
 | `read_file`, `glob`, `grep` | Only outside the working directory |
-| `write_file`, `edit_file` | Yes, unless `confirm` is `edits`. "Always" covers the working directory for this run |
-| `bash` | Yes. "Always" covers that exact command for this run |
+| `write_file`, `edit_file` | Yes, unless `confirm` is `edits`. "Always" covers the working directory |
+| `bash` | Yes. "Always" covers that exact command in this directory |
 
 To answer a question, choose from the list with Up and Down, or type `y`, `n` or `a` (or the whole word), and press Enter. If you are typing a message when a question appears, the keys go to your message until you pause for a moment.
 
 When input does not come from a terminal, as in a pipe or a CI job, there is nobody to ask, so those calls are denied. `-p` in a terminal still asks.
+
+"Yes" counts once. "Always" is saved in `~/.jumper/allowed.json` for the directory you are in, so the same question does not come back, also not in later runs, pipes or CI jobs there. It covers the text of a command, not what the command runs: if you always allow `make test`, it is still allowed after the Makefile changes.
 
 The `confirm` setting changes when jumper asks:
 

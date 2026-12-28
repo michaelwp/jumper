@@ -213,7 +213,7 @@ func TestBoxApprove(t *testing.T) {
 			}
 			b.wait("│ > ")
 			b.term.checkFrame()
-			if s := b.term.text(); c.call == always && (!strings.Contains(s, "│ - old") || !strings.Contains(s, "│ + new\uFFFD[2J")) {
+			if s := b.term.text(); c.call == always && (!strings.Contains(s, "│     - old") || !strings.Contains(s, "│     + new\uFFFD[2J")) {
 				t.Errorf("the change is not shown:\n%s", s)
 			}
 		})

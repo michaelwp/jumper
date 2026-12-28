@@ -89,3 +89,19 @@ func TestInterruptKeepsHistoryValid(t *testing.T) {
 		t.Errorf("a call has no result: %s", last)
 	}
 }
+
+func TestSetAlways(t *testing.T) {
+	a := &Agent{Approve: func(context.Context, *tools.Call) Decision { return Deny }, Working: func(string) {}}
+	call := &tools.Call{Ask: true, AlwaysKey: "x"}
+	a.SetAlways([]string{"x"})
+	if !a.allowed(context.Background(), call) {
+		t.Error("a saved answer was asked again")
+	}
+	if a.allowed(context.Background(), &tools.Call{Ask: true}) {
+		t.Error("a call without a key was allowed")
+	}
+	a.SetAlways(nil)
+	if a.allowed(context.Background(), call) {
+		t.Error("a removed answer still counts")
+	}
+}

@@ -152,8 +152,10 @@ func Load(path string) (Settings, error) {
 }
 
 // Save writes the settings to a file that only the user can read or change.
-func (s Settings) Save(path string) error {
-	data, err := json.MarshalIndent(s, "", "  ")
+func (s Settings) Save(path string) error { return writeJSON(path, s) }
+
+func writeJSON(path string, v any) error {
+	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
 	}

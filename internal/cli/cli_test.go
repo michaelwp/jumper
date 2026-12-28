@@ -27,7 +27,7 @@ func TestParseOptions(t *testing.T) {
 }
 
 func TestIsCommand(t *testing.T) {
-	for line, want := range map[string]bool{"/help": true, "/typo": true, "/set confirm ask": true, "/new idea": false, "/etc/hosts is wrong": false, "/tmp/x": false, "hi": false} {
+	for line, want := range map[string]bool{"/help": true, "/typo": true, "/set confirm ask": true, "/allowed remove 1": true, "/new idea": false, "/etc/hosts is wrong": false, "/tmp/x": false, "hi": false} {
 		if isCommand(line) != want {
 			t.Errorf("isCommand(%q) = %v", line, !want)
 		}

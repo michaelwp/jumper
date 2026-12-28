@@ -116,5 +116,10 @@ func firstLine(s string) string {
 	return s
 }
 
-// ForgetAlways takes back every "always" answer.
-func (a *Agent) ForgetAlways() { a.always = nil }
+// SetAlways replaces the "always" answers with the given AlwaysKeys.
+func (a *Agent) SetAlways(keys []string) {
+	a.always = map[string]bool{}
+	for _, k := range keys {
+		a.always[k] = true
+	}
+}

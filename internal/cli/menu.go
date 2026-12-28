@@ -24,7 +24,7 @@ func choices(call *tools.Call) []choice {
 	if call.AlwaysKey != "" {
 		what := call.AlwaysKey
 		if call.Kind == tools.Command {
-			what = "this exact command" // it is shown above the question
+			what = "this exact command in this folder" // it is shown above the question
 		}
 		list = append(list, choice{"a", "always, for " + what, agent.AllowAlways, colorCommand})
 	}

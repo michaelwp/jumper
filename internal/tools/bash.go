@@ -46,14 +46,13 @@ func (e *Env) bash() Tool {
 			if in.Timeout == 0 {
 				in.Timeout = defaultTimeout
 			}
-			first, _, multi := strings.Cut(in.Command, "\n")
-			detail := ""
-			if multi {
-				first += " ..."
+			summary, detail := "$ "+in.Command, ""
+			if n := strings.Count(strings.TrimSpace(in.Command), "\n"); n > 0 {
+				summary = fmt.Sprintf("run %d lines in bash", n+1)
 				detail = prefixLines("  ", in.Command)
 			}
 			return &Call{
-				Summary:   "$ " + first,
+				Summary:   summary,
 				Kind:      Command,
 				Detail:    detail,
 				Ask:       true,

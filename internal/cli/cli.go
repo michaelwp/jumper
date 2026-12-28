@@ -105,6 +105,9 @@ func newApp(home string, opts options, ui console) (*app, error) {
 		Out: answer, Notify: notify, Working: ui.working, Preview: ui.preview, Save: store.Save,
 	}}
 	a.agent.Approve = a.approve
+	if _, err := a.loadAnswers(); err != nil {
+		return nil, err
+	}
 	if a.tools, err = agent.ToolsJSON(a.agent.Tools); err != nil {
 		return nil, err
 	}
@@ -167,7 +170,11 @@ func (a *app) approve(ctx context.Context, call *tools.Call) agent.Decision {
 		a.ui.preview(call)
 		return agent.Allow
 	}
-	return a.ui.approve(ctx, call)
+	d := a.ui.approve(ctx, call)
+	if d == agent.AllowAlways && call.AlwaysKey != "" {
+		a.remember(call.AlwaysKey)
+	}
+	return d
 }
 
 // turn runs one message. Ctrl-C stops the turn; outside a turn it quits.

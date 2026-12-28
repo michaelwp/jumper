@@ -295,6 +295,85 @@ func TestSetCommand(t *testing.T) {
 	}
 }
 
+func TestAlwaysIsRemembered(t *testing.T) {
+	isolate(t)
+	opts, err := parseOptions(nil, settings.Settings{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	start := func() (*app, chan string) {
+		t.Helper()
+		out.Reset()
+		lines := make(chan string)
+		a, err := newApp(testHome(t), opts, &plain{lines: lines, out: &out, answer: &out})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a, lines
+	}
+	say := func(a *app, line string) string {
+		t.Helper()
+		out.Reset()
+		if quit, err := a.command(line); quit || err != nil {
+			t.Fatal(quit, err)
+		}
+		return out.String()
+	}
+	answer := func(a *app, lines chan string, call *tools.Call, with string) {
+		t.Helper()
+		go func() {
+			time.Sleep(50 * time.Millisecond) // after the question
+			lines <- with
+		}()
+		a.approve(context.Background(), call)
+	}
+	first := &tools.Call{AlwaysKey: "this exact command: make\ntwo"}
+	second := &tools.Call{AlwaysKey: tools.EditsKey}
+
+	a, lines := start()
+	answer(a, lines, &tools.Call{AlwaysKey: "only once"}, "y")
+	answer(a, lines, first, "a")
+	answer(a, lines, second, "a")
+	if !strings.Contains(out.String(), "Saved") {
+		t.Errorf("%s", out.String())
+	}
+
+	// A new run in the same directory knows both, but not the plain yes.
+	a, _ = start()
+	list := say(a, "/allowed")
+	if !strings.Contains(list, "make") || !strings.Contains(list, tools.EditsKey) || strings.Contains(list, "only once") {
+		t.Errorf("%s", list)
+	}
+	if s := say(a, "/set confirm ask"); !strings.Contains(s, "2 in this folder") {
+		t.Errorf("%s", s)
+	}
+	for _, bad := range []string{"/allowed remove 3", "/allowed remove 0", "/allowed remove", "/allowed x"} {
+		if s := say(a, bad); !strings.HasPrefix(s, "! ") {
+			t.Errorf("%s: %s", bad, s)
+		}
+	}
+	if s := say(a, "/allowed remove 1"); strings.Contains(s, "make") || !strings.Contains(s, tools.EditsKey) {
+		t.Errorf("%s", s)
+	}
+
+	// Another directory has its own answers.
+	here, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	a, _ = start()
+	if s := say(a, "/allowed"); !strings.Contains(s, "No saved answers") {
+		t.Errorf("%s", s)
+	}
+	t.Chdir(here)
+	a, _ = start()
+	if s := say(a, "/allowed remove all"); !strings.Contains(s, "No saved answers") {
+		t.Errorf("%s", s)
+	}
+}
+
 func TestSettingsInProjectAreIgnored(t *testing.T) {
 	isolate(t)
 	if err := os.MkdirAll(".jumper", 0o700); err != nil {
